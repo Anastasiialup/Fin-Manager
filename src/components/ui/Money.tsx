@@ -1,5 +1,5 @@
+import { formatMoney, toMinor } from '@fin/shared/money';
 import { cn } from 'lib/cn';
-import { formatMoney, toMinor } from 'shared/money';
 
 type MoneyProps = {
   value: number | string; // мінорні одиниці (number) або NUMERIC-рядок

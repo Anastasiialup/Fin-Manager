@@ -1,5 +1,6 @@
 'use client';
 
+import { todayISO } from '@fin/shared/dates';
 import { useEffect, useState, type FormEvent } from 'react';
 import useSWR from 'swr';
 import { AccountSelect, useAccounts } from '../accounts/shared';
@@ -10,7 +11,6 @@ import { Field } from 'components/ui/Field';
 import { api, ApiError, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { todayISO } from 'shared/dates';
 
 type Props = {
   open: boolean;

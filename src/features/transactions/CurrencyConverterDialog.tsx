@@ -1,12 +1,12 @@
 'use client';
 
+import { SUPPORTED_CURRENCIES, formatMoney, toMinor } from '@fin/shared/money';
 import { ArrowLeftRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from 'components/ui/Button';
 import { Dialog } from 'components/ui/Dialog';
 import { Field } from 'components/ui/Field';
 import { api } from 'lib/api-client';
-import { SUPPORTED_CURRENCIES, formatMoney, toMinor } from 'shared/money';
 
 type Result = { from: string; to: string; amount: string; result: string; rate: number; updatedAt: string };
 

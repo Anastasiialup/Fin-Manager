@@ -1,5 +1,7 @@
 'use client';
 
+import { addMonths, formatDate, todayISO } from '@fin/shared/dates';
+import { formatMoney, toMinor } from '@fin/shared/money';
 import {
   ArrowDownToLine, ArrowUpFromLine, Lock, LockOpen, PiggyBank, Plus, Settings2,
 } from 'lucide-react';
@@ -13,8 +15,6 @@ import { EmptyState, PageHeader, Skeleton } from 'components/ui/Panel';
 import { api, ApiError, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { addMonths, formatDate, todayISO } from 'shared/dates';
-import { formatMoney, toMinor } from 'shared/money';
 
 /** Скляна банка, що наповнюється відповідно до прогресу (хвиля анімована). */
 function JarGlass({ progress, color, locked }: { progress: number | null; color: string; locked: boolean }) {

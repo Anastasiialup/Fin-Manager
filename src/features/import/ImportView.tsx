@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDate, todayISO } from '@fin/shared/dates';
 import { CheckCircle2, FileSpreadsheet, KeyRound, Sparkles, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -13,7 +14,6 @@ import { PageHeader, Panel } from 'components/ui/Panel';
 import { api, ApiError, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { formatDate, todayISO } from 'shared/dates';
 
 type Source = 'monobank' | 'csv';
 type Preview = { rows: PreviewRow[]; currency: string };

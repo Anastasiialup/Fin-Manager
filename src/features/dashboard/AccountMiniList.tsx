@@ -1,7 +1,7 @@
+import { formatMoney, toMinor } from '@fin/shared/money';
 import { Lock } from 'lucide-react';
 import { AccountIcon } from '../accounts/shared';
 import type { AccountDto } from '../types';
-import { formatMoney, toMinor } from 'shared/money';
 
 export function AccountMiniList({ accounts }: { accounts: AccountDto[] }) {
   return (

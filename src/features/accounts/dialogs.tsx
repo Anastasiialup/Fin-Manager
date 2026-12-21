@@ -1,5 +1,7 @@
 'use client';
 
+import { todayISO } from '@fin/shared/dates';
+import { SUPPORTED_CURRENCIES } from '@fin/shared/money';
 import { ArrowDown } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AccountDto } from '../types';
@@ -10,8 +12,6 @@ import { Field } from 'components/ui/Field';
 import { api, ApiError } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { todayISO } from 'shared/dates';
-import { SUPPORTED_CURRENCIES } from 'shared/money';
 
 export const ACCOUNT_SWATCHES = ['#1d4734', '#3f6b5a', '#5a7f6c', '#2563eb', '#7c3aed', '#db2777', '#b07a1e', '#7a5b2e', '#16211b'];
 

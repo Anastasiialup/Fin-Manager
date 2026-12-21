@@ -1,4 +1,4 @@
-import { formatMoney, type Minor } from 'shared/money';
+import { formatMoney, type Minor } from '@fin/shared/money';
 
 type Props = {
   spent: Minor;
