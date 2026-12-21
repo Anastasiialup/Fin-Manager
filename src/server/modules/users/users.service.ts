@@ -2,9 +2,10 @@ import { compare, hash } from 'bcryptjs';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../../../../database/drizzle';
-import { users } from '../../../../database/schema';
+import { accounts, financialRecords, goals, users } from '../../../../database/schema';
 import { currencySchema, passwordSchema, usernameSchema } from '../../../shared/validation';
 import { AppError, badRequest, conflict, notFound } from '../../http/errors';
+import type { AccountsService } from '../accounts/accounts.service';
 import type { CategoriesService } from '../categories/categories.service';
 import type { TransactionsService } from '../transactions/transactions.service';
 
@@ -33,6 +34,9 @@ export type ProfileDto = {
   profileImage: string | null;
   baseCurrency: string;
   createdAt: string;
+  /** Дата першої активності: для акаунтів з v1 createdAt з'явився лише під час міграції, тож беремо ранішу з дат. */
+  memberSince: string;
+  stats: { records: number; accounts: number; goals: number };
   hasPassword: boolean;
 };
 
@@ -40,7 +44,7 @@ const BCRYPT_ROUNDS = 12;
 
 export function createUsersService(
   db: Db,
-  deps: { categories: CategoriesService; transactions?: TransactionsService },
+  deps: { categories: CategoriesService; accounts: AccountsService; transactions?: TransactionsService },
 ) {
   async function findByEmail(email: string) {
     const [u] = await db.select().from(users).where(sql`lower(${users.email}) = lower(${email})`).limit(1);
@@ -64,6 +68,13 @@ export function createUsersService(
     async getProfile(userId: number): Promise<ProfileDto> {
       const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
       if (!u) throw notFound('Користувача');
+      const [st] = await db.select({
+        first: sql<string | null>`(select min(${financialRecords.occurredOn})::text from ${financialRecords} where ${financialRecords.userId} = ${userId})`,
+        records: sql<number>`(select count(*)::int from ${financialRecords} where ${financialRecords.userId} = ${userId})`,
+        accounts: sql<number>`(select count(*)::int from ${accounts} where ${accounts.userId} = ${userId} and not ${accounts.archived})`,
+        goals: sql<number>`(select count(*)::int from ${goals} where ${goals.userId} = ${userId})`,
+      }).from(sql`(select 1) as one`);
+      const created = u.createdAt.toISOString().slice(0, 10);
       // пароль (навіть хеш) ніколи не залишає сервер — у v1 /api/profile/[id] віддавав його будь-кому
       return {
         id: u.id,
@@ -72,6 +83,8 @@ export function createUsersService(
         profileImage: u.profileImage,
         baseCurrency: u.baseCurrency,
         createdAt: u.createdAt.toISOString(),
+        memberSince: st.first && st.first < created ? st.first : created,
+        stats: { records: Number(st.records), accounts: Number(st.accounts), goals: Number(st.goals) },
         hasPassword: Boolean(u.password),
       };
     },
@@ -87,6 +100,7 @@ export function createUsersService(
         password: await hash(input.password, BCRYPT_ROUNDS),
       }).returning({ id: users.id });
       await deps.categories.seedDefaults(u.id);
+      await deps.accounts.seedDefaults(u.id, 'UAH');
       return u.id;
     },
 
@@ -110,6 +124,7 @@ export function createUsersService(
         profileImage: profile.image ?? null,
       }).returning();
       await deps.categories.seedDefaults(created.id);
+      await deps.accounts.seedDefaults(created.id, 'UAH');
       return created;
     },
 
