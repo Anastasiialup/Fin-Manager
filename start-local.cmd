@@ -63,7 +63,7 @@ if errorlevel 1 (
 
 rem ---------- 3. Пакети ----------
 if not exist "node_modules\@tailwindcss\oxide" goto install
-if not exist "node_modules\pdf-lib" goto install
+if not exist "node_modules\@nestjs\core" goto install
 goto installed
 :install
 echo  Встановлюю залежності, це кілька хвилин...
@@ -77,6 +77,7 @@ call npm run db:migrate
 if errorlevel 1 goto fail
 
 echo.
+echo  Запускаю три частини: сайт (3000), основний сервіс (4000), сервіс інтеграцій (4100).
 echo  Сайт: http://localhost:3000
 echo  Щоб зупинити сервер, закрийте це вікно або натисніть Ctrl+C.
 echo.
