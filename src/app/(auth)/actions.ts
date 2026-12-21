@@ -2,9 +2,7 @@
 
 import { AuthError } from 'next-auth';
 import { signIn } from 'lib/auth';
-import { getServices } from 'server/container';
-import { AppError } from 'server/http/errors';
-import { registerSchema } from 'server/modules/users/users.service';
+import { core, ServiceError } from 'lib/services';
 
 export type AuthActionState = {
   error?: string;
@@ -37,26 +35,26 @@ export async function registerAction(_: AuthActionState, form: FormData): Promis
     email: String(form.get('email') ?? ''),
     password: String(form.get('password') ?? ''),
   };
-  const parsed = registerSchema.safeParse(values);
   const safeValues = { username: values.username, email: values.email };
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = String(issue.path[0]);
-      fieldErrors[key] ??= issue.message;
-    }
-    return { fieldErrors, values: safeValues };
-  }
 
+  // перевірку полів і створення користувача виконує основний сервіс
   try {
-    await getServices().users.register(parsed.data);
+    await core('/internal/auth/register', { method: 'POST', body: values });
   } catch (err) {
-    if (err instanceof AppError) return { error: err.message, values: safeValues };
-    throw err;
+    if (!(err instanceof ServiceError)) throw err;
+    if (err.code === 'VALIDATION_ERROR' && Array.isArray(err.details)) {
+      const fieldErrors: Record<string, string> = {};
+      for (const d of err.details as { path: string; message: string }[]) {
+        const key = d.path.split('.')[0];
+        fieldErrors[key] ??= d.message;
+      }
+      return { fieldErrors, values: safeValues };
+    }
+    return { error: err.message, values: safeValues };
   }
 
   await signIn('credentials', {
-    email: parsed.data.email, password: parsed.data.password, redirectTo: '/dashboard?welcome=1',
+    email: values.email.trim(), password: values.password, redirectTo: '/dashboard?welcome=1',
   });
   return {};
 }

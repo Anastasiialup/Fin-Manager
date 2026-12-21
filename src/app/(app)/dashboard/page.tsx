@@ -1,3 +1,5 @@
+import { formatDate, monthLabel } from '@fin/shared/dates';
+import { formatMoney } from '@fin/shared/money';
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Lightbulb, Sparkles, Target, Wallet,
 } from 'lucide-react';
@@ -9,12 +11,10 @@ import { AccountMiniList } from 'features/dashboard/AccountMiniList';
 import { CashflowChart, CategoryDonut, ForecastChart } from 'features/dashboard/charts';
 import { MonthRuler } from 'features/dashboard/MonthRuler';
 import { AddTransactionButton } from 'features/transactions/AddTransactionButton';
+import type { DashboardData, Insight } from 'features/types';
 import { currentUserId } from 'lib/auth';
 import { cn } from 'lib/cn';
-import { getServices } from 'server/container';
-import type { Insight } from 'server/modules/analytics/analytics.calc';
-import { formatDate, monthLabel, todayISO } from 'shared/dates';
-import { formatMoney } from 'shared/money';
+import { core } from 'lib/services';
 
 export const metadata: Metadata = { title: 'Огляд' };
 
@@ -51,7 +51,7 @@ function InsightItem({ insight }: { insight: Insight }) {
 
 export default async function DashboardPage() {
   const userId = (await currentUserId())!;
-  const d = await getServices().analytics.dashboard(userId, todayISO());
+  const d = await core<DashboardData>('/analytics/dashboard', { userId });
   const cur = d.baseCurrency;
   const hasData = d.series.some((p) => p.income || p.expense);
   const breakdownTotal = d.breakdown.reduce((a, c) => a + c.total, 0);
