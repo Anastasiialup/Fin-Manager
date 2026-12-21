@@ -1,45 +1,86 @@
 @echo off
 chcp 65001 >nul
-title Фін — локальний запуск
+title Фін — запуск
 cd /d "%~dp0"
 
 echo.
-echo  === Фін: локальний запуск (фронтенд + API + база даних) ===
+echo  === Фін: запуск сайту (база даних — Neon у хмарі) ===
 echo.
 
+rem ---------- 1. Node.js 20+ ----------
+set "NODEMAJ=0"
 where node >nul 2>nul
-if errorlevel 1 (
-  echo  [!] Node.js не знайдено. Встановіть версію LTS з https://nodejs.org і запустіть цей файл знову.
+if not errorlevel 1 (
+  for /f "tokens=1 delims=." %%v in ('node -v') do set "NODEV=%%v"
+)
+if defined NODEV set "NODEMAJ=%NODEV:~1%"
+if %NODEMAJ% GEQ 20 goto node_ok
+
+echo  Потрібен Node.js 20 або новіший, зараз: %NODEV%. Оновлюю...
+where nvm >nul 2>nul
+if not errorlevel 1 (
+  call nvm install lts
+  call nvm use lts
+) else (
+  where winget >nul 2>nul
+  if errorlevel 1 (
+    echo  [!] Не можу оновити автоматично. Встановіть версію LTS з https://nodejs.org і запустіть цей файл знову.
+    start "" https://nodejs.org
+    pause
+    exit /b 1
+  )
+  echo  Windows може запитати дозвіл на встановлення — натисніть «Так».
+  winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements
+)
+set "PATH=%ProgramFiles%\nodejs;%PATH%"
+set "NODEV="
+set "NODEMAJ=0"
+for /f "tokens=1 delims=." %%v in ('node -v') do set "NODEV=%%v"
+if defined NODEV set "NODEMAJ=%NODEV:~1%"
+if %NODEMAJ% LSS 20 (
+  echo  [!] Node.js не оновився. Встановіть LTS з https://nodejs.org, перезапустіть комп'ютер і запустіть цей файл знову.
   pause
   exit /b 1
 )
+echo  Node.js оновлено. Перевстановлюю пакети під нову версію...
+if exist node_modules rmdir /s /q node_modules
+if exist .next rmdir /s /q .next
+
+:node_ok
 for /f "delims=" %%v in ('node -v') do echo  Node.js %%v
 
-if not exist ".env" (
-  echo  Створюю .env з налаштуваннями для локальної бази...
-  > ".env" echo DATABASE_URL=pglite:./.data/local
-  >> ".env" echo AUTH_SECRET=lMACPoB7jJhHd8NvctjRyIDNHpcBYrybb_Rz0ZPg964
-  >> ".env" echo EXCHANGE_RATE_API_KEY=251169340405a39ccef3836d
+if exist ".data" (
+  echo  [i] Папка .data залишилась від старої локальної бази і більше не потрібна — її можна видалити.
 )
 
-if not exist "node_modules" (
-  echo  Встановлюю залежності, це кілька хвилин...
-  call npm install
-  if errorlevel 1 goto fail
+rem ---------- 2. База Neon ----------
+findstr /r /c:"^DATABASE_URL=postgres" ".env" >nul 2>nul
+if errorlevel 1 (
+  echo  База Neon ще не підключена. Запускаю налаштування...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\use-neon.ps1"
+  goto end
 )
 
-if not exist ".data\local" (
-  echo  Створюю базу даних і демо-дані...
-  call npm run db:seed
-  if errorlevel 1 goto fail
-)
+rem ---------- 3. Пакети ----------
+if not exist "node_modules\@tailwindcss\oxide" goto install
+if not exist "node_modules\pdf-lib" goto install
+goto installed
+:install
+echo  Встановлюю залежності, це кілька хвилин...
+call npm install
+if errorlevel 1 goto fail
+:installed
+
+rem ---------- 4. Міграції і запуск ----------
+echo  Оновлюю схему бази Neon...
+call npm run db:migrate
+if errorlevel 1 goto fail
 
 echo.
 echo  Сайт: http://localhost:3000
-echo  Вхід: demo@fin.ua / demo12345
 echo  Щоб зупинити сервер, закрийте це вікно або натисніть Ctrl+C.
 echo.
-start "" cmd /c "timeout /t 10 >nul & start http://localhost:3000"
+start "" cmd /c "timeout /t 12 >nul & start http://localhost:3000"
 call npm run dev
 goto end
 
