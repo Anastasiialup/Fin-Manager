@@ -1,24 +1,12 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
-import { auth } from './lib/auth';
+import NextAuth from 'next-auth';
+import { authConfig } from './lib/auth.config';
 
-export { auth } from 'lib/auth';
-
-export async function middleware(req: NextRequest) {
-  const session = await auth();
-  const { pathname } = req.nextUrl;
-
-  if (pathname === '/' || pathname === '/login' || pathname === '/registration') {
-    return NextResponse.next();
-  }
-
-  if (!session) {
-    return NextResponse.redirect(new URL('/login', req.url));
-  }
-
-  return NextResponse.next();
-}
+/*
+ * Захист сторінок. API-маршрути перевіряють сесію самі (src/server/http/handler.ts)
+ * і повертають 401 у форматі JSON, а не редирект на сторінку входу.
+ */
+export default NextAuth(authConfig).auth;
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|icon.svg|images).*)'],
 };

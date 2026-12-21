@@ -1,0 +1,35 @@
+# Розгортання сервісів NestJS на Render (Blueprint): Dashboard → New → Blueprint → цей репозиторій.
+# Фронтенд-шлюз (Next.js) розгортається на Vercel; там у змінних вкажіть CORE_URL та INTEGRATIONS_URL цих сервісів.
+services:
+  - type: web
+    name: fin-core
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run start -w @fin/core
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: INTEGRATIONS_URL
+        fromService: { type: web, name: fin-integrations, envVarKey: RENDER_EXTERNAL_URL }
+  - type: web
+    name: fin-integrations
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run start -w @fin/integrations
+    healthCheckPath: /health
+    envVars:
+      - key: AUTH_SECRET
+        sync: false
+      - key: EXCHANGE_RATE_API_KEY
+        sync: false
+      - key: IMAGEKIT_PUBLIC_KEY
+        sync: false
+      - key: IMAGEKIT_PRIVATE_KEY
+        sync: false
+      - key: IMAGEKIT_URL_ENDPOINT
+        sync: false

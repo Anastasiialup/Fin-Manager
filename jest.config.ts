@@ -1,39 +1,70 @@
 import type { Config } from 'jest';
 import nextJest from 'next/jest.js';
 
-const createJestConfig = nextJest({
-  // Provide the path to your Next.js app to load next.config.js and .env files in your test environment
-  dir: './',
-});
+/*
+ * Тести всього монорепозиторію — окремий проєкт Jest для кожної частини:
+ *  - web: шлюз Next.js (трансформація next/jest);
+ *  - shared, core, integrations: TypeScript через SWC з декораторами NestJS.
+ * Запуск: npm test (усе) або npx jest --selectProjects core.
+ */
 
-// Add any custom config to be passed to Jest
-const config: Config = {
-  coverageProvider: 'v8',
-  testEnvironment: 'jsdom',
-  collectCoverage: true,
-  coverageDirectory: 'coverage',
-  coverageReporters: ['text', 'lcov'],
-  collectCoverageFrom: [
-    'src/**/*.{ts,tsx,js,jsx}',
-    '!src/**/*.d.ts',
-    '!src/**/__tests__/**',
-    '!src/**/?(*.)+(spec|test).*',
-  ],
-  coverageThreshold: {
-    global: {
-      branches: 40,
-      functions: 40,
-      lines: 40,
-      statements: 40,
-    },
+const swc = ['@swc/jest', {
+  jsc: {
+    parser: { syntax: 'typescript', decorators: true },
+    transform: { legacyDecorator: true, decoratorMetadata: true },
+    target: 'es2022',
   },
-  moduleNameMapper: {
-    '^components/(.*)$': '<rootDir>/src/components/$1',
-    '^lib/(.*)$': '<rootDir>/src/lib/$1',
-    '^basics/(.*)$': '<rootDir>/src/basics/$1',
-  },
-  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  module: { type: 'commonjs' },
+}];
+
+const aliases = {
+  '^@fin/shared/(.*)$': '<rootDir>/packages/shared/src/$1',
+  '^@fin/service-kit/(.*)$': '<rootDir>/packages/service-kit/src/$1',
 };
 
-// createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-export default createJestConfig(config);
+const serviceProject = (name: string, dir: string): Config => ({
+  displayName: name,
+  rootDir: '.',
+  testEnvironment: 'node',
+  testMatch: [`<rootDir>/${dir}/test/**/*.test.ts`],
+  transform: { '^.+\\.ts$': swc as never },
+  moduleNameMapper: aliases,
+});
+
+const createWebConfig = nextJest({ dir: './' });
+
+export default async (): Promise<Config> => {
+  const web = await createWebConfig({
+    displayName: 'web',
+    testEnvironment: 'node',
+    testMatch: ['<rootDir>/test/**/*.test.ts?(x)'],
+    moduleNameMapper: {
+      ...aliases,
+      '^server-only$': '<rootDir>/test/stubs/server-only.ts',
+      '^(lib|components|features)/(.*)$': '<rootDir>/src/$1/$2',
+    },
+  })();
+
+  return {
+    coverageProvider: 'v8',
+    testTimeout: 30000,
+    collectCoverageFrom: [
+      'packages/*/src/**/*.ts',
+      'services/*/src/**/*.ts',
+      'services/core/database/migrator.ts',
+      'src/lib/services.ts',
+      'src/app/api/\\[...path\\]/route.ts',
+      '!services/*/src/main.ts',
+      '!packages/service-kit/src/env.ts',
+    ],
+    coverageThreshold: {
+      global: { statements: 80, branches: 70, functions: 80, lines: 80 },
+    },
+    projects: [
+      web as never, // next/jest повертає тип зі своєї копії @jest/types
+      serviceProject('shared', 'packages/shared'),
+      serviceProject('core', 'services/core'),
+      serviceProject('integrations', 'services/integrations'),
+    ],
+  };
+};

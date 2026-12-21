@@ -1,32 +1,24 @@
-name: CI Pipeline
+name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main, develop]
   pull_request:
-    branches:
-      - main
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v3
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 18
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Run build
-        run: npm run build
-
-      # Якщо є тести — розкоментуй:
-      # - name: Run tests
-      #   run: npm test
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # TypeScript для шлюзу і обох сервісів + ESLint
+      - run: npm run lint
+      # доменні тести на PostgreSQL (PGlite), HTTP e2e сервісів, контрактний тест, шлюз
+      - run: npm run test:coverage
+      - run: npm run build
+        env:
+          AUTH_SECRET: ci-secret-0123456789abcdef

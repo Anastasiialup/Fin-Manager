@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.service.json",
+  "include": ["src", "database", "scripts", "test", "drizzle.config.ts", "../../packages/*/src", "../integrations/src"]
+}

@@ -1,111 +1,84 @@
-/* eslint-disable no-param-reassign */
-import { compare } from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import 'server-only';
 import NextAuth from 'next-auth';
-import CredentialsProvider from 'next-auth/providers/credentials';
-import GithubProvider from 'next-auth/providers/github';
-import GoogleProvider from 'next-auth/providers/google';
-import { db } from '../../database/drizzle';
-import { users } from '../../database/schema';
+import type { Provider } from 'next-auth/providers';
+import Credentials from 'next-auth/providers/credentials';
+import GitHub from 'next-auth/providers/github';
+import Google from 'next-auth/providers/google';
+import { z } from 'zod';
+import { authConfig } from './auth.config';
+import { core, ServiceError } from './services';
 
-type UserType = {
-  id: string;
-  email: string;
-  username: string;
-  isGoogle?: boolean;
-};
+const credentialsSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
 
-declare module 'next-auth' {
-  /* eslint-disable-next-line */
-  interface Session extends UserType {}
-  /* eslint-disable-next-line */
-  interface User extends UserType {}
+const oauthProviders: Provider[] = [];
+if (process.env.GOOGLE_CLIENT_ID) {
+  oauthProviders.push(Google({
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  }));
+}
+if (process.env.GITHUB_CLIENT_ID) {
+  oauthProviders.push(GitHub({
+    clientId: process.env.GITHUB_CLIENT_ID,
+    clientSecret: process.env.GITHUB_CLIENT_SECRET,
+  }));
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
-  session: {
-    strategy: 'jwt',
-  },
+/** Які OAuth-провайдери налаштовані (кнопки входу показуються лише для них). */
+export const enabledOAuth = {
+  google: Boolean(process.env.GOOGLE_CLIENT_ID),
+  github: Boolean(process.env.GITHUB_CLIENT_ID),
+};
+
+export const {
+  handlers, signIn, signOut, auth,
+} = NextAuth({
+  ...authConfig,
   providers: [
-    CredentialsProvider({
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          return null;
+    Credentials({
+      credentials: { email: {}, password: {} },
+      async authorize(raw) {
+        const parsed = credentialsSchema.safeParse(raw);
+        if (!parsed.success) return null;
+        // пароль перевіряє основний сервіс; шлюз отримує лише id, email та ім'я
+        try {
+          return await core<{ id: string; email: string; username: string }>('/internal/auth/verify', {
+            method: 'POST', body: parsed.data,
+          });
+        } catch (err) {
+          if (err instanceof ServiceError && err.status === 401) return null;
+          throw err;
         }
-
-        const user = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, credentials.email.toString()))
-          .limit(1);
-
-        if (user.length === 0) return null;
-
-        const isPasswordValid = await compare(credentials.password.toString(), user[0].password!);
-        if (!isPasswordValid) return null;
-
-        return {
-          id: user[0].id.toString(),
-          email: user[0].email.toString(),
-          username: user[0].username.toString(),
-        };
       },
     }),
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-    }),
-    GithubProvider({
-      clientId: process.env.GITHUB_CLIENT_ID!,
-      clientSecret: process.env.GITHUB_CLIENT_SECRET!,
-    }),
+    ...oauthProviders,
   ],
-  pages: {
-    signIn: '/login',
-  },
   callbacks: {
+    ...authConfig.callbacks,
+    /*
+     * У v1 вхід через Google падав для нового користувача (звернення до existing[0] після вставки),
+     * а користувачі GitHub взагалі не потрапляли в БД. Тепер обидва провайдери
+     * проходять через основний сервіс (ensureOAuthUser), і в токен записується id з нашої БД.
+     */
     async signIn({ user, account }) {
-      if (account?.provider === 'google') {
-        const { email } = user;
-
-        if (!email) return false;
-
-        const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
-
-        if (existing.length === 0) {
-          await db.insert(users).values({
-            username: user.name ?? '',
-            email,
-            password: '',
-            profileImage: user.image,
-          });
-        }
-
-        user.id = existing[0].id.toString();
-        user.username = existing[0].username;
-        user.email = existing[0].email;
-        user.isGoogle = true;
-      }
-
+      if (!account || account.provider === 'credentials') return true;
+      if (!user.email) return false;
+      const dbUser = await core<{ id: number; username: string }>('/internal/auth/oauth', {
+        method: 'POST', body: { email: user.email, name: user.name, image: user.image },
+      });
+      user.id = String(dbUser.id);
+      user.username = dbUser.username;
       return true;
-    },
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.email = user.email;
-        token.username = user.username;
-        token.isGoogle = user.isGoogle;
-      }
-
-      return token;
-    },
-    async session({ session, token }) {
-      session.user.id = token.id as string;
-      session.user.email = token.email as string;
-      session.user.username = token.username as string;
-      session.user.isGoogle = token.isGoogle as boolean;
-
-      return session;
     },
   },
 });
+
+/** id поточного користувача або null. */
+export async function currentUserId(): Promise<number | null> {
+  const session = await auth();
+  const id = Number(session?.user?.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}

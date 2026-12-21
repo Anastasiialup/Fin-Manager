@@ -1,33 +1,25 @@
-import type { Metadata } from 'next';
-import { SessionProvider } from 'next-auth/react';
-import { ReactNode } from 'react';
-import { ToastContainer } from 'react-toastify';
-import { contentStyle, wrapperStyle } from 'app/page.style';
+import '@fontsource-variable/onest';
+import '@fontsource-variable/unbounded';
+import 'react-toastify/dist/ReactToastify.css';
 import './globals.css';
-import AppFooter from 'components/AppFooter';
-import AppHeader from 'components/AppHeader';
+import type { Metadata, Viewport } from 'next';
+import type { ReactNode } from 'react';
+import { Toaster } from 'components/layout/Toaster';
 
 export const metadata: Metadata = {
-  title: 'Fit',
+  title: { default: 'Фін — фінансовий планувальник', template: '%s · Фін' },
+  description: 'Облік доходів і витрат, бюджети, цілі та аналітика особистих фінансів.',
 };
 
-const RootLayout = ({ children }: { children: ReactNode }) => {
+export const viewport: Viewport = { themeColor: '#1d4734' };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="uk">
       <body>
-        <SessionProvider>
-          <ToastContainer theme="colored" />
-          <div style={ wrapperStyle }>
-            <AppHeader />
-            <main style={ contentStyle }>
-              { children }
-            </main>
-            <AppFooter />
-          </div>
-        </SessionProvider>
+        { children }
+        <Toaster />
       </body>
     </html>
   );
-};
-
-export default RootLayout;
+}
