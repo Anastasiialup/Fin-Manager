@@ -2,30 +2,23 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - run: npm ci
-
-      - name: Типи й лінтер
-        run: npm run lint
-
-      - name: Тести (unit + інтеграційні на PGlite)
-        run: npm run test:coverage
-
-      - name: Збірка
-        run: npm run build
+      # TypeScript для шлюзу і обох сервісів + ESLint
+      - run: npm run lint
+      # доменні тести на PostgreSQL (PGlite), HTTP e2e сервісів, контрактний тест, шлюз
+      - run: npm run test:coverage
+      - run: npm run build
         env:
-          AUTH_SECRET: ci-only-secret
+          AUTH_SECRET: ci-secret-0123456789abcdef
