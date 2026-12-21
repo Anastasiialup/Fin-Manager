@@ -24,7 +24,7 @@
 
 # misc
 .DS_Store
-migrations
+
 *.pem
 
 # debug
@@ -33,8 +33,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files: секрети лишаються локально, шаблон — у репозиторії
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -46,3 +47,6 @@ next-env.d.ts
 .vercel
 
 .env*.local
+
+# локальна БД (DATABASE_URL=pglite:...)
+/.data
