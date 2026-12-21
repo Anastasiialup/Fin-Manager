@@ -1,6 +1,6 @@
 'use client';
 
-import { Pencil, PiggyBank, Plus, Trash2 } from 'lucide-react';
+import { Pencil, PiggyBank, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import useSWR from 'swr';
 import type { CategoryDto } from '../types';
@@ -162,6 +162,86 @@ function CategoryTable({
   );
 }
 
+type Rule = { id: number; pattern: string; categoryId: number; categoryName: string; categoryColor: string; categoryType: 'income' | 'expense' };
+
+/** Правила автокатегоризації: перша ланка ланцюжка при імпорті виписок. */
+function RulesPanel({ categories }: { categories: CategoryDto[] }) {
+  const { data: rules, mutate } = useSWR<Rule[]>('/api/rules', fetcher);
+  const [pattern, setPattern] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(undefined);
+    try {
+      await api('/api/rules', { method: 'POST', body: { pattern, categoryId: Number(categoryId) } });
+      setPattern('');
+      mutate();
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.fieldErrors.pattern ?? err.message) : 'Не вдалося додати правило');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(id: number) {
+    try {
+      await api(`/api/rules/${id}`, { method: 'DELETE' });
+      mutate();
+    } catch (err) {
+      notify.error(err);
+    }
+  }
+
+  return (
+    <section id="rules" className="mt-8 scroll-mt-6">
+      <Panel
+        title="Правила автокатегоризації"
+        description="Якщо опис операції з виписки містить слово, вона потрапляє в обрану категорію. Правила важливіші за вбудоване розпізнавання."
+      >
+        <form onSubmit={ add } className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <Field label="Опис містить" error={ error } className="flex-1">
+            <input className="control" value={ pattern } onChange={ (e) => setPattern(e.target.value) } placeholder="uklon, сільпо, netflix" />
+          </Field>
+          <Field label="Категорія" className="sm:w-60">
+            <select className="control" value={ categoryId } onChange={ (e) => setCategoryId(e.target.value) }>
+              <option value="" disabled>Оберіть</option>
+              <optgroup label="Витрати">
+                { categories.filter((c) => c.type === 'expense').map((c) => <option key={ c.id } value={ c.id }>{ c.name }</option>) }
+              </optgroup>
+              <optgroup label="Доходи">
+                { categories.filter((c) => c.type === 'income').map((c) => <option key={ c.id } value={ c.id }>{ c.name }</option>) }
+              </optgroup>
+            </select>
+          </Field>
+          <Button type="submit" icon={ <Plus size={ 16 } /> } loading={ saving } disabled={ pattern.trim().length < 2 || !categoryId }>Додати</Button>
+        </form>
+        {
+          rules && rules.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {
+                rules.map((r) => (
+                  <li key={ r.id } className="inline-flex items-center gap-2 rounded-full border border-line bg-sunken py-1 pr-1 pl-3 text-[13px]">
+                    <span className="font-medium">«{ r.pattern }»</span>
+                    <span className="text-faint">→</span>
+                    <CategoryTag name={ r.categoryName } color={ r.categoryColor } />
+                    <button type="button" aria-label={ `Видалити правило ${r.pattern}` } onClick={ () => remove(r.id) } className="rounded-full p-1 text-faint hover:bg-ink/5 hover:text-expense">
+                      <X size={ 13 } />
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+          )
+        }
+      </Panel>
+    </section>
+  );
+}
+
 export function CategoriesView() {
   const { data, mutate, isLoading } = useSWR<CategoryDto[]>('/api/categories', fetcher);
   const [dialog, setDialog] = useState<{ open: boolean; category: CategoryDto | null; type: 'income' | 'expense' }>({ open: false, category: null, type: 'expense' });
@@ -183,7 +263,7 @@ export function CategoriesView() {
 
   return (
     <>
-      <PageHeader title="Категорії" description="Як групуються ваші доходи й витрати в аналітиці та бюджетах." />
+      <PageHeader title="Категорії й правила" description="Як групуються ваші доходи й витрати, і за якими словами операції з виписок потрапляють у категорії." />
       { isLoading && <Skeleton className="h-64" /> }
       {
         data && (
@@ -193,6 +273,7 @@ export function CategoriesView() {
           </div>
         )
       }
+      { data && <RulesPanel categories={ data } /> }
       <CategoryDialog
         open={ dialog.open }
         category={ dialog.category }
