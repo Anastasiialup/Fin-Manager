@@ -13,6 +13,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const profile = await getServices().users.getProfile(userId).catch(() => null);
   if (!profile) redirect('/api/session/reset');
 
+  // регулярні платежі, дата яких настала, створюються при відкритті застосунку (ідемпотентно)
+  await getServices().recurring.materializeDue(userId).catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error('[recurring] materialize failed', err);
+  });
+
   async function signOutAction() {
     'use server';
 
