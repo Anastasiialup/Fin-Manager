@@ -37,7 +37,7 @@ describe('міграція v1 -> v2', () => {
   it('переносить дані: дати, валюти, суми в базовій валюті, прапорець заощаджень', async () => {
     const { pg, exec } = await legacyDb();
     const applied = await migrate(exec, { rates, log: () => {} });
-    expect(applied).toEqual(['0001_reengineering', '0002_backfill_base_amounts', '0003_finalize']);
+    expect(applied).toEqual(['0001_reengineering', '0002_backfill_base_amounts', '0003_finalize', '0004_accounts']);
 
     const { rows } = await pg.query<Record<string, unknown>>(
       'SELECT id, currency, "amountBase", "occurredOn"::text AS d, "categoryId", description FROM "FinancialRecord" ORDER BY id',
@@ -56,6 +56,20 @@ describe('міграція v1 -> v2', () => {
     expect(oauth.rows).toEqual([{ password: null }]);
     const goals = await pg.query('SELECT currency, "achievedAt" IS NOT NULL AS done FROM "Goal" ORDER BY id');
     expect(goals.rows).toEqual([{ currency: 'UAH', done: true }, { currency: 'USD', done: false }]);
+
+    // 0004: кожна валюта отримала свій рахунок, а кожен запис — рахунок у своїй валюті
+    const accs = await pg.query<{ userId: number; currency: string; name: string }>(
+      'SELECT "userId", currency, name FROM "Account" ORDER BY "userId", currency',
+    );
+    expect(accs.rows).toEqual([
+      { userId: 1, currency: 'UAH', name: 'Основний рахунок' },
+      { userId: 1, currency: 'USD', name: 'Основний рахунок USD' },
+      { userId: 2, currency: 'UAH', name: 'Основний рахунок' },
+    ]);
+    const mismatched = await pg.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM "FinancialRecord" r JOIN "Account" a ON a.id = r."accountId" WHERE a.currency <> r.currency',
+    );
+    expect(mismatched.rows[0].n).toBe(0);
 
     const cols = await pg.query('SELECT column_name FROM information_schema.columns WHERE table_name = \'FinancialRecord\' AND column_name IN (\'month\', \'year\')');
     expect(cols.rows).toHaveLength(0);
@@ -90,7 +104,10 @@ describe('міграція v1 -> v2', () => {
     const pg = new PGlite();
     await migrate(pgliteExecutor(pg), { rates, log: () => {} });
     const tables = await pg.query<{ t: string }>('SELECT table_name AS t FROM information_schema.tables WHERE table_schema = \'public\' ORDER BY 1');
-    expect(tables.rows.map((r) => r.t)).toEqual(['Budget', 'Category', 'FinancialRecord', 'Goal', 'GoalContribution', 'User', '_migrations']);
+    expect(tables.rows.map((r) => r.t)).toEqual([
+      'Account', 'Budget', 'Category', 'CategoryRule', 'FinancialRecord', 'Goal', 'GoalContribution',
+      'RecurringRule', 'Transfer', 'User', '_migrations',
+    ]);
     await pg.close();
   });
 });

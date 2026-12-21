@@ -16,9 +16,18 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-const create = (userId: number, over: Record<string, unknown> = {}) => app.services.transactions.create(userId, {
-  amount: 10000, currency: 'UAH', type: 'expense', occurredOn: '2026-12-01', categoryId: null, description: null, ...over,
-} as never);
+const create = async (userId: number, over: Record<string, unknown> = {}) => {
+  const { currency = 'UAH', ...rest } = over as { currency?: string };
+  return app.services.transactions.create(userId, {
+    amount: 10000,
+    accountId: await app.accountOf(userId, currency),
+    type: 'expense',
+    occurredOn: '2026-12-01',
+    categoryId: null,
+    description: null,
+    ...rest,
+  } as never);
+};
 
 describe('операції', () => {
   it('зберігає суму в базовій валюті та курс', async () => {
@@ -53,10 +62,12 @@ describe('операції', () => {
     expect(rows[0].userId).toBe(anna);
   });
 
-  it('перераховує базову суму при зміні валюти', async () => {
+  it('перераховує базову суму при переносі на рахунок в іншій валюті', async () => {
     const tx = await create(anna, { amount: 1000 });
-    const updated = await app.services.transactions.update(anna, tx.id, { currency: 'EUR' } as never);
-    expect(updated).toMatchObject({ currency: 'EUR', amountBase: '450.00' });
+    const eurAccount = await app.accountOf(anna, 'EUR');
+    const updated = await app.services.transactions.update(anna, tx.id, { accountId: eurAccount } as never);
+    expect(updated).toMatchObject({ currency: 'EUR', amountBase: '450.00', accountId: eurAccount });
+    await expect(app.services.transactions.update(anna, tx.id, { currency: 'USD' } as never)).rejects.toMatchObject({ status: 400 });
   });
 
   it('фільтрує, сортує, рахує підсумки й пагінує на сервері', async () => {
@@ -96,8 +107,8 @@ describe('операції', () => {
     const dave = await app.createUser('dave');
     await create(dave, { amount: 123456, description: 'Ремонт; «кухня»' });
     const csv = await app.services.transactions.exportCsv(dave, {});
-    expect(csv.startsWith('﻿Дата;Тип;Категорія')).toBe(true);
-    expect(csv).toContain('2026-12-01;Витрата;;"Ремонт; «кухня»";1234,56;UAH;1234,56;1,00000000');
+    expect(csv.startsWith('\uFEFFДата;Тип;Рахунок;Категорія')).toBe(true);
+    expect(csv).toContain('2026-12-01;Витрата;Картка;;"Ремонт; «кухня»";1234,56;UAH;1234,56;1,00000000');
   });
 
   it('перераховує всі суми при зміні базової валюти', async () => {

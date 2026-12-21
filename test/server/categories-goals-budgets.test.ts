@@ -30,7 +30,7 @@ describe('категорії', () => {
       name: 'Подорожі', type: 'expense', color: '#123456', isSavings: false,
     });
     const tx = await app.services.transactions.create(anna, {
-      amount: 500, currency: 'UAH', type: 'expense', occurredOn: '2026-12-01', categoryId: cat.id,
+      amount: 500, accountId: await app.accountOf(anna), type: 'expense', occurredOn: '2026-12-01', categoryId: cat.id,
     } as never);
     await app.services.categories.remove(anna, cat.id);
     expect((await app.services.transactions.getOwned(anna, tx.id)).categoryId).toBeNull();
@@ -39,7 +39,7 @@ describe('категорії', () => {
   it('не дає змінити тип категорії з операціями та чужі категорії', async () => {
     const cat = (await app.services.categories.list(anna)).find((c) => c.name === 'Транспорт')!;
     await app.services.transactions.create(anna, {
-      amount: 500, currency: 'UAH', type: 'expense', occurredOn: '2026-12-01', categoryId: cat.id,
+      amount: 500, accountId: await app.accountOf(anna), type: 'expense', occurredOn: '2026-12-01', categoryId: cat.id,
     } as never);
     await expect(app.services.categories.update(anna, cat.id, { type: 'income' })).rejects.toMatchObject({ status: 409 });
     await expect(app.services.categories.update(bob, cat.id, { name: 'хак' })).rejects.toMatchObject({ status: 404 });
@@ -81,10 +81,10 @@ describe('бюджети', () => {
     const cafe = (await app.services.categories.list(anna)).find((c) => c.name === 'Кафе і ресторани')!;
     const budget = await app.services.budgets.create(anna, { categoryId: cafe.id, monthlyLimit: 100000 });
     await app.services.transactions.create(anna, {
-      amount: 90000, currency: 'UAH', type: 'expense', occurredOn: '2026-12-03', categoryId: cafe.id,
+      amount: 90000, accountId: await app.accountOf(anna), type: 'expense', occurredOn: '2026-12-03', categoryId: cafe.id,
     } as never);
     await app.services.transactions.create(anna, {
-      amount: 50000, currency: 'UAH', type: 'expense', occurredOn: '2026-11-20', categoryId: cafe.id,
+      amount: 50000, accountId: await app.accountOf(anna), type: 'expense', occurredOn: '2026-11-20', categoryId: cafe.id,
     } as never);
 
     const [view] = await app.services.budgets.overview(anna, '2026-12-15');
