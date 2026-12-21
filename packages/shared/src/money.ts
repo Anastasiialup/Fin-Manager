@@ -64,3 +64,9 @@ export function formatMoney(minor: Minor, currency: string, opts: { compact?: bo
 
 export const SUPPORTED_CURRENCIES = ['UAH', 'USD', 'EUR', 'PLN', 'GBP', 'CHF', 'CZK', 'CAD', 'JPY'] as const;
 export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
+
+/** Норма заощаджень, % (одна цифра після коми); null, якщо доходів не було. */
+export function savingsRate(income: Minor, expense: Minor): number | null {
+  if (income <= 0) return null;
+  return Math.round(((income - expense) / income) * 1000) / 10;
+}
