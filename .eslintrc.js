@@ -36,6 +36,7 @@ module.exports = {
     'unused-imports',
   ],
   extends: [
+    'plugin:@next/next/recommended',
     'eslint:recommended',
     'plugin:react/recommended',
     'plugin:react/jsx-runtime',
@@ -187,6 +188,12 @@ module.exports = {
       'error',
       'never',
     ],
+    // правило airbnb часів ES5 (regenerator-runtime); for…of нативно підтримується Node та браузерами
+    'no-restricted-syntax': ['error', 'ForInStatement', 'LabeledStatement', 'WithStatement'],
+    // Auth.js передбачає модифікацію token/session/user у колбеках
+    'no-param-reassign': ['error', { props: true, ignorePropertyModificationsFor: ['token', 'session', 'user', 'acc'] }],
+    '@typescript-eslint/no-use-before-define': ['error', { functions: false }],
+    'max-len': ['error', { code: 140, ignoreStrings: true, ignoreTemplateLiterals: true, ignoreComments: true }],
   },
   overrides: [
     {
@@ -196,10 +203,15 @@ module.exports = {
       },
     },
     {
-      files: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**/*'],
+      files: ['test/**/*', 'scripts/**/*', 'database/drizzle.ts', '*.config.ts'],
       rules: {
         'import/no-extraneous-dependencies': ['error', { devDependencies: true }],
       },
+    },
+    {
+      // модульне розширення next-auth вимагає interface
+      files: ['src/lib/auth.config.ts', 'database/migrator.ts'],
+      rules: { '@typescript-eslint/consistent-type-definitions': 'off' },
     },
   ],
 };

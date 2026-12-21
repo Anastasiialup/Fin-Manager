@@ -22,10 +22,10 @@
     "sourceRoot": "/",
     "plugins": [{ "name": "next" }],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./*"]
     },
     "types": ["jest", "@testing-library/jest-dom", "node"]
   },
-  "include": ["next-env.d.ts", "src", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".eslintrc.js"],
+  "include": ["next-env.d.ts", "src", "database", "scripts", "*.ts", ".next/types/**/*.ts"],
   "exclude": ["node_modules", "public"]
 }
