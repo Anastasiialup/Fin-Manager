@@ -70,3 +70,17 @@ describe('analytics.calc', () => {
     expect(goalEta(1e9, 1, '2026-12-15')).toBeNull();
   });
 });
+
+describe('прогноз cash flow', () => {
+  it('додає регулярні платежі до базового рівня і накопичує баланс', () => {
+    const { forecastCashflow } = jest.requireActual('server/modules/analytics/analytics.calc');
+    const points = forecastCashflow({
+      startBalance: 100000,
+      baseline: { income: 50000, expense: 30000 },
+      recurring: new Map([['2027-02', { income: 0, expense: 15000 }]]),
+      months: ['2027-01', '2027-02', '2027-03'],
+    });
+    expect(points.map((p: { balance: number }) => p.balance)).toEqual([120000, 125000, 145000]);
+    expect(points[1]).toMatchObject({ expense: 45000, net: 5000 });
+  });
+});

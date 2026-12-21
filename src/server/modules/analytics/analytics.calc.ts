@@ -120,3 +120,27 @@ export type Insight = {
   title: string;
   text: string;
 };
+
+export type CashflowPoint = { month: MonthKey; income: Minor; expense: Minor; net: Minor; balance: Minor };
+
+/**
+ * Прогноз руху коштів на наступні місяці.
+ * Базовий рівень — середні нерегулярні доходи й витрати за останні повні місяці,
+ * до нього додаються відомі регулярні платежі (зарплата, оренда, підписки) кожного місяця.
+ */
+export function forecastCashflow(params: {
+  startBalance: Minor;
+  baseline: { income: Minor; expense: Minor };
+  recurring: Map<MonthKey, { income: Minor; expense: Minor }>;
+  months: MonthKey[];
+}): CashflowPoint[] {
+  let balance = params.startBalance;
+  return params.months.map((month) => {
+    const rec = params.recurring.get(month) ?? { income: 0, expense: 0 };
+    const income = params.baseline.income + rec.income;
+    const expense = params.baseline.expense + rec.expense;
+    const net = income - expense;
+    balance += net;
+    return { month, income, expense, net, balance };
+  });
+}

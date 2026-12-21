@@ -9,8 +9,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // вбудований Postgres для локального режиму (DATABASE_URL=pglite:...) не бандлиться
-  serverExternalPackages: ['@electric-sql/pglite'],
+  // шрифт з кирилицею для PDF-звітів має потрапити у серверну збірку (Vercel)
+  outputFileTracingIncludes: { '/api/reports': ['./assets/fonts/**'] },
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'ik.imagekit.io' }],
   },

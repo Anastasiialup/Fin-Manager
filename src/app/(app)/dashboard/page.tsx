@@ -5,7 +5,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CategoryTag, Money, Progress } from 'components/ui/Money';
 import { EmptyState, PageHeader, Panel } from 'components/ui/Panel';
-import { CashflowChart, CategoryDonut } from 'features/dashboard/charts';
+import { AccountMiniList } from 'features/dashboard/AccountMiniList';
+import { CashflowChart, CategoryDonut, ForecastChart } from 'features/dashboard/charts';
 import { MonthRuler } from 'features/dashboard/MonthRuler';
 import { AddTransactionButton } from 'features/transactions/AddTransactionButton';
 import { currentUserId } from 'lib/auth';
@@ -108,7 +109,12 @@ export default async function DashboardPage() {
                   currency={ cur }
                 />
                 <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-white/10 pt-4 text-[13px]">
-                  <div className="flex gap-2"><dt className="text-white/60">Баланс за весь час</dt><dd className="num font-medium">{ formatMoney(d.balance, cur) }</dd></div>
+                  <div className="flex gap-2"><dt className="text-white/60">На всіх рахунках</dt><dd className="num font-medium">{ formatMoney(d.balance, cur) }</dd></div>
+                  {
+                    d.available !== d.balance && (
+                      <div className="flex gap-2"><dt className="text-white/60">Доступно</dt><dd className="num font-medium">{ formatMoney(d.available, cur) }</dd></div>
+                    )
+                  }
                   <div className="flex gap-2"><dt className="text-white/60">Відкладено</dt><dd className="num font-medium">{ formatMoney(d.savingsTotal, cur) }</dd></div>
                   {
                     d.current.savingsRate !== null && (
@@ -140,6 +146,33 @@ export default async function DashboardPage() {
                     ? <ul className="divide-y divide-line-soft">{ d.insights.map((i) => <InsightItem key={ i.title } insight={ i } />) }</ul>
                     : <p className="text-sm text-muted">Підказки зʼявляться, коли накопичиться трохи більше операцій.</p>
                 }
+              </Panel>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-3">
+              <Panel
+                className="lg:col-span-2"
+                title="Прогноз на пів року"
+                description="Середні доходи й витрати плюс заплановані регулярні платежі"
+                actions={ <Link href="/recurring" className="text-[13px] font-medium text-forest hover:underline">Регулярні платежі</Link> }
+              >
+                <ForecastChart data={ d.cashflow } currency={ cur } />
+                <div className="mt-2 flex flex-wrap gap-5 text-[12px] text-muted">
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-income/55" /> Очікувані доходи</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-expense/70" /> Очікувані витрати</span>
+                  <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-ochre" /> Баланс</span>
+                </div>
+                <p className="mt-2 text-[13px] text-muted">
+                  За такого темпу через { d.cashflow.length } міс. на рахунках буде близько{ ' ' }
+                  <span className="num font-medium text-ink">{ formatMoney(d.cashflow[d.cashflow.length - 1]?.balance ?? d.balance, cur, { compact: true }) }</span>.
+                </p>
+              </Panel>
+              <Panel
+                title="Рахунки"
+                actions={ <Link href="/accounts" className="text-[13px] font-medium text-forest hover:underline">Усі</Link> }
+                flush
+              >
+                <AccountMiniList accounts={ d.accounts } />
               </Panel>
             </div>
 
