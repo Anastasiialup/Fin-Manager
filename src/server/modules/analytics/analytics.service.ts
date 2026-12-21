@@ -1,15 +1,19 @@
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import {
+  and, desc, eq, gte, lt, ne, sql,
+} from 'drizzle-orm';
 import type { Db } from '../../../../database/drizzle';
 import { categories, financialRecords, users } from '../../../../database/schema';
 import { addMonths, monthLabel, monthRange, monthStart, type ISODate, type MonthKey } from '../../../shared/dates';
 import { formatMoney, toMinor, type Minor } from '../../../shared/money';
 import { notFound } from '../../http/errors';
+import type { AccountDto, AccountsService } from '../accounts/accounts.service';
 import type { BudgetsService } from '../budgets/budgets.service';
 import type { GoalsService } from '../goals/goals.service';
 import type { RatesService } from '../rates/rates.service';
+import type { RecurringService } from '../recurring/recurring.service';
 import {
-  average, budgetStatus, detectAnomalies, fillSeries, forecastMonthExpense, goalEta,
-  pctChange, savingsRate, type Anomaly, type BudgetStatus, type CategoryTotal, type Forecast,
+  average, budgetStatus, detectAnomalies, fillSeries, forecastCashflow, forecastMonthExpense, goalEta,
+  pctChange, savingsRate, type Anomaly, type BudgetStatus, type CashflowPoint, type CategoryTotal, type Forecast,
   type Insight, type MonthPoint,
 } from './analytics.calc';
 
@@ -17,7 +21,10 @@ export type DashboardData = {
   baseCurrency: string;
   month: MonthKey;
   balance: Minor;
+  available: Minor;
   savingsTotal: Minor;
+  accounts: AccountDto[];
+  cashflow: CashflowPoint[];
   current: { income: Minor; expense: Minor; net: Minor; savingsRate: number | null };
   changes: { income: number | null; expense: number | null };
   forecast: Forecast & { historyAvg: Minor };
@@ -49,7 +56,10 @@ export type YearReport = {
 
 export function createAnalyticsService(
   db: Db,
-  deps: { budgets: BudgetsService; goals: GoalsService; rates: RatesService },
+  deps: {
+    budgets: BudgetsService; goals: GoalsService; rates: RatesService;
+    accounts: AccountsService; recurring: RecurringService;
+  },
 ) {
   async function baseCurrencyOf(userId: number) {
     const [u] = await db.select({ baseCurrency: users.baseCurrency }).from(users).where(eq(users.id, userId));
@@ -57,7 +67,13 @@ export function createAnalyticsService(
     return u.baseCurrency;
   }
 
-  async function monthlyTotals(userId: number, from: ISODate, to: ISODate) {
+  async function monthlyTotals(
+    userId: number,
+    from: ISODate,
+    to: ISODate,
+    opts: { excludeSource?: string; excludeDescriptions?: string[] } = {},
+  ) {
+    const excluded = (opts.excludeDescriptions ?? []).map((d) => d.toLowerCase());
     const month = sql<string>`to_char(${financialRecords.occurredOn}, 'YYYY-MM')`;
     const rows = await db.select({
       month,
@@ -68,6 +84,10 @@ export function createAnalyticsService(
         eq(financialRecords.userId, userId),
         gte(financialRecords.occurredOn, from),
         lt(financialRecords.occurredOn, to),
+        opts.excludeSource ? ne(financialRecords.source, opts.excludeSource) : undefined,
+        excluded.length
+          ? sql`lower(coalesce(${financialRecords.description}, '')) not in (${sql.join(excluded.map((d) => sql`${d}`), sql`, `)})`
+          : undefined,
       ))
       .groupBy(month, financialRecords.type);
     return rows.map((r) => ({ month: r.month, type: r.type, total: toMinor(String(r.total)) }));
@@ -95,6 +115,9 @@ export function createAnalyticsService(
   }
 
   return {
+    monthlyTotals,
+    byCategory,
+
     async dashboard(userId: number, today: ISODate): Promise<DashboardData> {
       const base = await baseCurrencyOf(userId);
       const cm = monthStart(today);
@@ -102,16 +125,11 @@ export function createAnalyticsService(
       const seriesFrom = addMonths(cm, -11);
       const historyFrom = addMonths(cm, -3);
 
-      const [seriesRows, breakdown, historyByCat, [totals], budgetRows, goalList, recent] = await Promise.all([
+      const [seriesRows, breakdown, historyByCat, totals, budgetRows, goalList, recent, nonRecurring] = await Promise.all([
         monthlyTotals(userId, seriesFrom, next),
         byCategory(userId, cm, next, 'expense'),
         byCategory(userId, historyFrom, cm, 'expense'),
-        db.select({
-          balance: sql<string>`coalesce(sum(case when ${financialRecords.type} = 'income' then ${financialRecords.amountBase} else -${financialRecords.amountBase} end), 0)`,
-          savings: sql<string>`coalesce(sum(${financialRecords.amountBase}) filter (where ${categories.isSavings}), 0)`,
-        }).from(financialRecords)
-          .leftJoin(categories, eq(categories.id, financialRecords.categoryId))
-          .where(eq(financialRecords.userId, userId)),
+        deps.accounts.totals(userId, base),
         deps.budgets.listWithSpending(userId, today),
         deps.goals.list(userId),
         db.select({
@@ -128,6 +146,8 @@ export function createAnalyticsService(
           .where(eq(financialRecords.userId, userId))
           .orderBy(desc(financialRecords.occurredOn), desc(financialRecords.id))
           .limit(6),
+        deps.recurring.activeDescriptions(userId)
+          .then((excludeDescriptions) => monthlyTotals(userId, historyFrom, cm, { excludeSource: 'recurring', excludeDescriptions })),
       ]);
 
       const series = fillSeries(seriesRows, monthRange(seriesFrom, 12));
@@ -168,8 +188,11 @@ export function createAnalyticsService(
       const data: DashboardData = {
         baseCurrency: base,
         month: current.month,
-        balance: toMinor(String(totals.balance)),
-        savingsTotal: toMinor(String(totals.savings)),
+        balance: totals.total,
+        available: totals.available,
+        savingsTotal: totals.savings,
+        accounts: totals.accounts,
+        cashflow: await this.cashflow(userId, today, base, totals.total, nonRecurring),
         current: { ...current, savingsRate: savingsRate(current.income, current.expense) },
         changes: {
           income: pctChange(current.income, previous.income),
@@ -186,6 +209,32 @@ export function createAnalyticsService(
       };
       data.insights = buildInsights(data);
       return data;
+    },
+
+    /** Прогноз балансу на 6 місяців: середні нерегулярні суми + заплановані регулярні платежі. */
+    async cashflow(
+      userId: number,
+      today: ISODate,
+      base: string,
+      startBalance: Minor,
+      history?: { month: MonthKey; type: 'income' | 'expense'; total: Minor }[],
+      months = 6,
+    ): Promise<CashflowPoint[]> {
+      const cm = monthStart(today);
+      // історія без операцій, які вже заплановані регулярними платежами, — щоб не порахувати їх двічі
+      const rows = history ?? await monthlyTotals(userId, addMonths(cm, -3), cm, {
+        excludeSource: 'recurring', excludeDescriptions: await deps.recurring.activeDescriptions(userId),
+      });
+      const past = fillSeries(rows, monthRange(addMonths(cm, -3), 3)).filter((p) => p.income || p.expense);
+      const baseline = { income: average(past.map((p) => p.income)), expense: average(past.map((p) => p.expense)) };
+      const next = addMonths(cm, 1);
+      const recurring = await deps.recurring.projectedByMonth(
+        userId,
+        next,
+        months,
+        async (amount, currency) => (await deps.rates.convert(amount, currency, base).catch(() => ({ amount: 0 }))).amount,
+      );
+      return forecastCashflow({ startBalance, baseline, recurring, months: monthRange(next, months) });
     },
 
     async yearReport(userId: number, year: number): Promise<YearReport> {
@@ -224,6 +273,8 @@ export function createAnalyticsService(
     },
   };
 }
+
+export type AnalyticsService = ReturnType<typeof createAnalyticsService>;
 
 /** Текстові підказки на основі розрахованих показників. */
 export function buildInsights(d: DashboardData): Insight[] {
