@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { FakeRatesProvider, FakeStorage } from '../helpers/db';
 import { AppError } from 'server/http/errors';
 import { createAuthedHandler, created, parseBody, parseId, parseQuery } from 'server/http/handler';
-import { ExchangeRateApiProvider, RatesService } from 'server/modules/rates/rates.service';
+import { CachedRatesProvider, ExchangeRateApiProvider, RatesService } from 'server/modules/rates/rates.service';
 import { createUploadsService } from 'server/modules/uploads/uploads.service';
 
 const ctx = (params: Record<string, string> = {}) => ({ params: Promise.resolve(params) });
@@ -63,7 +63,7 @@ describe('курси валют', () => {
   it('кешує відповіді провайдера', async () => {
     const provider = new FakeRatesProvider();
     let now = 0;
-    const rates = new RatesService(provider, 1000, () => now);
+    const rates = new RatesService(new CachedRatesProvider(provider, 1000, () => now));
     expect(await rates.getRate('USD', 'UAH')).toBe(41.5);
     await rates.getRate('USD', 'EUR');
     expect(provider.calls).toBe(1);
