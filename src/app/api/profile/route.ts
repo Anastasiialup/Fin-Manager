@@ -1,28 +1,20 @@
-// app/api/profile/route.ts
-import bcrypt from 'bcrypt';
-import { eq } from 'drizzle-orm';
-import type { InferInsertModel } from 'drizzle-orm';
-import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { getServices } from 'server/container';
+import { authed } from 'server/http/authed';
+import { parseBody } from 'server/http/handler';
+import { updateProfileSchema } from 'server/modules/users/users.service';
 
-import { db } from '../../../../database/drizzle';
-import { users } from '../../../../database/schema';
+/* Профіль завжди «свій»: id береться із сесії. У v1 GET /api/profile/[id] віддавав
+   будь-кому чужий профіль разом із хешем пароля, а PUT змінював пароль за id з тіла запиту. */
 
-type NewUser = InferInsertModel<typeof users>;
+export const GET = authed(async ({ userId }) => getServices().users.getProfile(userId));
 
-export async function PUT(req: Request) {
-  const data = await req.json();
+export const PATCH = authed(async ({ req, userId }) => {
+  const input = await parseBody(req, updateProfileSchema);
+  return getServices().users.updateProfile(userId, input);
+});
 
-  const updates: Partial<NewUser> = {
-    username: data.username,
-    profileImage: data.profileImage,
-  };
-
-  if (data.password && data.password.length > 0) {
-    const hashedPassword = await bcrypt.hash(data.password, 10);
-    updates.password = hashedPassword;
-  }
-
-  await db.update(users).set(updates).where(eq(users.id, data.id));
-
-  return NextResponse.json({ success: true });
-}
+export const DELETE = authed(async ({ req, userId }) => {
+  await parseBody(req, z.object({ confirm: z.literal('DELETE') }));
+  await getServices().users.deleteAccount(userId);
+});

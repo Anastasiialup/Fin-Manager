@@ -1,39 +1,11 @@
-import { NextRequest } from 'next/server';
-import { db } from '../../../../database/drizzle';
-import { goals } from '../../../../database/schema';
+import { getServices } from 'server/container';
+import { authed } from 'server/http/authed';
+import { created, parseBody } from 'server/http/handler';
+import { createGoalSchema } from 'server/modules/goals/goals.service';
 
-export async function GET() {
-  try {
-    const allGoals = await db.select().from(goals);
-    return Response.json(allGoals);
-  } catch {
-    return new Response('Internal Server Error', { status: 500 });
-  }
-}
+export const GET = authed(async ({ userId }) => getServices().goals.list(userId));
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-
-    const requiredFields = ['name', 'price', 'currency', 'status', 'userId'];
-    const missing = requiredFields.filter((key) => body[key] === undefined);
-
-    if (missing.length) {
-      return new Response(`Missing fields: ${missing.join(', ')}`, { status: 400 });
-    }
-
-    const newGoal = await db.insert(goals).values({
-      name: body.name,
-      price: body.price,
-      currency: body.currency,
-      status: body.status,
-      userId: body.userId,
-      description: body.description ?? null,
-      photo: body.photo ?? `${process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT}/goals/default.png`,
-    }).returning();
-
-    return Response.json(newGoal[0]);
-  } catch {
-    return new Response('Internal Server Error', { status: 500 });
-  }
-}
+export const POST = authed(async ({ req, userId }) => {
+  const input = await parseBody(req, createGoalSchema);
+  return created(await getServices().goals.create(userId, input));
+});
