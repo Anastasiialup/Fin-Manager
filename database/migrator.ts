@@ -86,6 +86,7 @@ export const migrations: Migration[] = [
   { id: '0001_reengineering', description: 'структура v2 і перенесення даних', plan: fromSqlFile('0001_reengineering.sql') },
   { id: '0002_backfill_base_amounts', description: 'суми в базовій валюті', plan: planBaseAmountBackfill },
   { id: '0003_finalize', description: 'NOT NULL і видалення month/year', plan: fromSqlFile('0003_finalize.sql') },
+  { id: '0004_accounts', description: 'рахунки, скарбнички, перекази, регулярні платежі, імпорт', plan: fromSqlFile('0004_accounts.sql') },
 ];
 
 export async function migrate(exec: SqlExecutor, ctx: MigrationContext): Promise<string[]> {

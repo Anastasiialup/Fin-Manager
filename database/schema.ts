@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -29,6 +30,9 @@ import {
 
 export const recordTypeEnum = pgEnum('RecordType', ['income', 'expense']);
 export const goalStatusEnum = pgEnum('GoalStatus', ['not_completed', 'achieved']);
+export const accountTypeEnum = pgEnum('AccountType', ['card', 'cash', 'deposit', 'jar']);
+export const recurringFrequencyEnum = pgEnum('RecurringFrequency', ['weekly', 'monthly', 'yearly']);
+export const transferKindEnum = pgEnum('TransferKind', ['manual', 'roundup', 'goal']);
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2 });
 
@@ -42,6 +46,30 @@ export const users = pgTable('User', {
   baseCurrency: varchar('baseCurrency', { length: 3 }).notNull().default('UAH'),
   createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/*
+ * Рахунок: картка, готівка, депозит або скарбничка (jar).
+ * Скарбничка може бути заблокована («недоторкані кошти») і отримувати заокруглення
+ * з витрат обраного рахунку — як «банка» в Monobank.
+ */
+export const accounts = pgTable('Account', {
+  id: serial('id').primaryKey(),
+  userId: integer('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 80 }).notNull(),
+  type: accountTypeEnum('type').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  color: varchar('color', { length: 20 }).notNull().default('#1d4734'),
+  openingBalance: money('openingBalance').notNull().default('0'),
+  archived: boolean('archived').notNull().default(false),
+  targetAmount: money('targetAmount'),
+  isLocked: boolean('isLocked').notNull().default(false),
+  lockedUntil: date('lockedUntil', { mode: 'string' }),
+  roundUpStep: integer('roundUpStep'),
+  roundUpSourceId: integer('roundUpSourceId').references((): AnyPgColumn => accounts.id, { onDelete: 'set null' }),
+  createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('Account_userId_idx').on(t.userId),
+]);
 
 export const categories = pgTable('Category', {
   id: serial('id').primaryKey(),
@@ -68,9 +96,18 @@ export const financialRecords = pgTable('FinancialRecord', {
   categoryId: integer('categoryId').references(() => categories.id, { onDelete: 'set null' }),
   attachment: varchar('attachment', { length: 500 }),
   occurredOn: date('occurredOn', { mode: 'string' }).notNull(),
+  accountId: integer('accountId').notNull().references(() => accounts.id, { onDelete: 'restrict' }),
+  // manual | recurring | monobank | csv
+  source: varchar('source', { length: 20 }).notNull().default('manual'),
+  // ідентифікатор у джерелі (банк, регулярний платіж) — захищає від повторного імпорту
+  externalId: varchar('externalId', { length: 120 }),
+  // eslint-disable-next-line @typescript-eslint/no-use-before-define -- таблиці посилаються одна на одну
+  recurringRuleId: integer('recurringRuleId').references((): AnyPgColumn => recurringRules.id, { onDelete: 'set null' }),
   createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('FinancialRecord_user_date_idx').on(t.userId, t.occurredOn),
+  index('FinancialRecord_accountId_idx').on(t.accountId),
+  uniqueIndex('FinancialRecord_user_external_uq').on(t.userId, t.externalId),
   index('FinancialRecord_categoryId_idx').on(t.categoryId),
   check('FinancialRecord_amount_positive', sql`${t.amount} > 0`),
 ]);
@@ -86,6 +123,7 @@ export const goals = pgTable('Goal', {
   targetDate: date('targetDate', { mode: 'string' }),
   achievedAt: timestamp('achievedAt', { withTimezone: true }),
   userId: integer('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  jarAccountId: integer('jarAccountId').references(() => accounts.id, { onDelete: 'set null' }),
   createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('Goal_userId_idx').on(t.userId),
@@ -114,6 +152,54 @@ export const budgets = pgTable('Budget', {
 }, (t) => [
   uniqueIndex('Budget_user_category_uq').on(t.userId, t.categoryId),
   check('Budget_limit_positive', sql`${t.monthlyLimit} > 0`),
+]);
+
+export const transfers = pgTable('Transfer', {
+  id: serial('id').primaryKey(),
+  userId: integer('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  fromAccountId: integer('fromAccountId').notNull().references(() => accounts.id, { onDelete: 'restrict' }),
+  toAccountId: integer('toAccountId').notNull().references(() => accounts.id, { onDelete: 'restrict' }),
+  amount: money('amount').notNull(), // у валюті рахунку-джерела
+  amountTo: money('amountTo').notNull(), // у валюті рахунку-отримувача
+  rate: numeric('rate', { precision: 18, scale: 8 }).notNull().default('1'),
+  kind: transferKindEnum('kind').notNull().default('manual'),
+  note: varchar('note', { length: 255 }),
+  occurredOn: date('occurredOn', { mode: 'string' }).notNull(),
+  sourceRecordId: integer('sourceRecordId').references(() => financialRecords.id, { onDelete: 'set null' }),
+  createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('Transfer_user_date_idx').on(t.userId, t.occurredOn),
+  check('Transfer_amount_positive', sql`${t.amount} > 0 AND ${t.amountTo} > 0`),
+  check('Transfer_distinct_accounts', sql`${t.fromAccountId} <> ${t.toAccountId}`),
+]);
+
+export const recurringRules = pgTable('RecurringRule', {
+  id: serial('id').primaryKey(),
+  userId: integer('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  accountId: integer('accountId').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  categoryId: integer('categoryId').references(() => categories.id, { onDelete: 'set null' }),
+  type: recordTypeEnum('type').notNull(),
+  amount: money('amount').notNull(),
+  description: varchar('description', { length: 255 }).notNull(),
+  frequency: recurringFrequencyEnum('frequency').notNull(),
+  interval: integer('interval').notNull().default(1),
+  startOn: date('startOn', { mode: 'string' }).notNull(),
+  nextRunOn: date('nextRunOn', { mode: 'string' }).notNull(),
+  endsOn: date('endsOn', { mode: 'string' }),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('RecurringRule_due_idx').on(t.active, t.nextRunOn),
+]);
+
+export const categoryRules = pgTable('CategoryRule', {
+  id: serial('id').primaryKey(),
+  userId: integer('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  pattern: varchar('pattern', { length: 100 }).notNull(),
+  categoryId: integer('categoryId').notNull().references(() => categories.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('CategoryRule_userId_idx').on(t.userId),
 ]);
 
 export const userRelations = relations(users, ({ many }) => ({
