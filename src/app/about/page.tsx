@@ -1,72 +1,46 @@
-const AboutPage = () => {
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Logo } from 'components/layout/Logo';
+
+export const metadata: Metadata = { title: 'Про проєкт' };
+
+const CONTACTS = [
+  { label: 'Email', value: 'nastalupasina1@gmail.com', href: 'mailto:nastalupasina1@gmail.com' },
+  { label: 'GitHub', value: 'Anastasiialup', href: 'https://github.com/Anastasiialup' },
+  { label: 'LinkedIn', value: 'anastasiialupashyna', href: 'https://www.linkedin.com/in/anastasiialupashyna/' },
+  { label: 'Telegram', value: '@damn_dich', href: 'https://t.me/damn_dich' },
+];
+
+export default function AboutPage() {
   return (
-    <main className="p-6 max-w-6xl mx-auto flex flex-col md:flex-row gap-6 items-start md:items-center">
-
-      <div className="about-form">
-        <h2>Про автора</h2>
-
-        <p>Привіт! Мене звати Анастасія.</p>
-
-        <p>
-                    Я студентка Житомирського політехнічного університету, спеціалізуюсь як у фронтенді,
-                    так і у бекенді. Маю великий інтерес до фінансового планування та допомоги іншим
-                    ефективно керувати своїми фінансами.
-        </p>
-
-        <p>
-                    За освітою я комп’ютерний інженер, із захопленням поглиблююся у коді та вирішую складні завдання.
-                    Моя подорож у світ програмування розпочалася університетом, де я відкрила свою любов до
-                    створення елегантних рішень для реальних завдань.
-        </p>
-
-        <p>
-                    Якщо у вас є які-небудь питання, потрібна допомога або ви бажаєте співпрацювати,
-                    будь ласка, зв’яжіться зі мною за нижчевказаними контактами.
-                    Я завжди рада спілкуванню з колегами програмістами та ентузіастами!
-        </p>
-
-        <div className="contact-info">
+    <div className="mx-auto min-h-dvh max-w-[720px] px-6 py-8">
+      <Link href="/"><Logo /></Link>
+      <article className="mt-14">
+        <h1 className="font-display text-3xl font-medium tracking-tight">Про проєкт</h1>
+        <div className="mt-6 space-y-4 text-[16px] leading-relaxed text-ink/85">
           <p>
-            <strong>Email:</strong>{ ' ' }
-            <a href="mailto:nastalupasina1@gmail.com">
-                            nastalupasina1@gmail.com
-            </a>
+            «Фін» — фінансовий планувальник, створений як курсовий проєкт у Житомирській політехніці.
+            Перша версія з’явилась у 2025 році; у 2026-му застосунок пройшов реінжиніринг у межах
+            дисципліни «Розробка та реінжиніринг програмних систем»: нова модель даних, захищений API,
+            бюджети, цілі з внесками, прогноз витрат і новий інтерфейс.
           </p>
           <p>
-            <strong>Instagram:</strong>{ ' ' }
-            <a href="https://www.instagram.com/damn_dich" target="_blank" rel="noreferrer">
-                            @damn_dich
-            </a>
-          </p>
-          <p>
-            <strong>Telegram:</strong>{ ' ' }
-            <a href="https://t.me/damn_dich" target="_blank" rel="noreferrer">
-                            Anastasiia❤️
-            </a>
-          </p>
-          <p>
-            <strong>GitHub:</strong>{ ' ' }
-            <a href="https://github.com/Anastasiialup" target="_blank" rel="noreferrer">
-                            Anastasiia Lupashyna
-            </a>
-          </p>
-          <p>
-            <strong>LinkedIn:</strong>{ ' ' }
-            <a href="https://www.linkedin.com/in/anastasiialupashyna/" target="_blank" rel="noreferrer">
-                            Anastasiia Lupashyna
-            </a>
+            Авторка — Анастасія Лупашина, студентка магістратури зі спеціальності «Інженерія програмного
+            забезпечення». Цікавлюся і фронтендом, і бекендом, а особливо задачами, де код допомагає
+            людям ухвалювати кращі рішення щодо грошей.
           </p>
         </div>
-      </div>
-      <div className="image-container">
-        <img
-          src="https://i.pinimg.com/736x/77/a8/b3/77a8b372fd2bc55d6a5b2c92698b568f.jpg"
-          alt="Silly Cat"
-          className="rounded-md w-full md:w-[100rem] shadow-md"
-        />
-      </div>
-    </main>
+        <dl className="mt-10 divide-y divide-line-soft border-y border-line">
+          {
+            CONTACTS.map((c) => (
+              <div key={ c.label } className="flex gap-6 py-3 text-[15px]">
+                <dt className="w-24 text-muted">{ c.label }</dt>
+                <dd><a href={ c.href } className="text-forest hover:underline" target="_blank" rel="noreferrer">{ c.value }</a></dd>
+              </div>
+            ))
+          }
+        </dl>
+      </article>
+    </div>
   );
-};
-
-export default AboutPage;
+}

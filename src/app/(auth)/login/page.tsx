@@ -1,28 +1,9 @@
-'use client';
+import type { Metadata } from 'next';
+import { LoginForm } from 'features/auth/AuthForms';
+import { enabledOAuth } from 'lib/auth';
 
-import { signOut } from 'next-auth/react';
-import useLogin from './login.hook';
-import AuthForm from 'components/AuthForm/AuthForm';
+export const metadata: Metadata = { title: 'Вхід' };
 
-const Page = () => {
-  const {
-    handleCancelAuthForm,
-    handleLoginAuthForm,
-    handleVerifyWithGoogle,
-    handleVerifyWithGitHub,
-  } = useLogin();
-
-  return (
-    <div className="flex justify-center items-center">
-      <AuthForm
-        submitCallback={ handleLoginAuthForm }
-        cancelCallback={ handleCancelAuthForm }
-        onGoogleSignIn={ handleVerifyWithGoogle }
-        onGitHubSignIn={ handleVerifyWithGitHub }
-        onSignOut={ () => signOut() } // ✅ додаємо
-      />
-    </div>
-  );
-};
-
-export default Page;
+export default function LoginPage() {
+  return <LoginForm oauth={ enabledOAuth } />;
+}
