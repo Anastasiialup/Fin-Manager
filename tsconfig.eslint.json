@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "include": [
-    "./**/*",
-    "./**/.*"
-  ],
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "include": ["./**/*", "./**/.*"],
+  "exclude": ["node_modules", "**/node_modules", ".next", "coverage"]
 }
