@@ -72,3 +72,30 @@ export function CategoryDonut({ data, currency, total }: { data: Slice[]; curren
     </div>
   );
 }
+
+type ForecastPoint = { month: string; income: number; expense: number; balance: number };
+
+/** Прогноз: очікувані доходи й витрати по місяцях і як змінюватиметься баланс. */
+export function ForecastChart({ data, currency, height = 240 }: { data: ForecastPoint[]; currency: string; height?: number }) {
+  const short = (v: number) => formatMoney(v, currency, { compact: true }).replace(/\s?[^\d\s,.-]+$/, '');
+  return (
+    <div style={ { height } } role="img" aria-label="Прогноз руху коштів на наступні місяці">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={ data } margin={ { top: 8, right: 4, left: 4, bottom: 0 } } barGap={ 2 }>
+          <CartesianGrid vertical={ false } stroke={ C.grid } />
+          <XAxis dataKey="month" tickFormatter={ (m) => monthLabel(m) } tickLine={ false } axisLine={ false } tick={ { fill: C.axis, fontSize: 12 } } />
+          <YAxis yAxisId="flow" tickFormatter={ short } tickLine={ false } axisLine={ false } width={ 56 } tick={ { fill: C.axis, fontSize: 12 } } />
+          <YAxis yAxisId="balance" orientation="right" domain={ ['auto', 'auto'] } tickFormatter={ short } tickLine={ false } axisLine={ false } width={ 60 } tick={ { fill: '#b07a1e', fontSize: 12 } } />
+          <Tooltip
+            cursor={ { fill: 'rgba(29,71,52,0.06)' } }
+            formatter={ (v: number, name: string) => [formatMoney(v, currency), ({ income: 'Доходи', expense: 'Витрати', balance: 'Баланс' } as Record<string, string>)[name] ?? name] }
+            labelFormatter={ (m: string) => monthLabel(m, 'full') }
+          />
+          <Bar yAxisId="flow" dataKey="income" fill={ C.income } fillOpacity={ 0.55 } radius={ [3, 3, 0, 0] } maxBarSize={ 22 } />
+          <Bar yAxisId="flow" dataKey="expense" fill={ C.expense } fillOpacity={ 0.7 } radius={ [3, 3, 0, 0] } maxBarSize={ 22 } />
+          <Line yAxisId="balance" dataKey="balance" stroke="#b07a1e" strokeWidth={ 2.5 } dot={ { r: 3, fill: '#b07a1e' } } type="monotone" />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
