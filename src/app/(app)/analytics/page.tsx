@@ -1,14 +1,14 @@
+import { monthLabel, todayISO } from '@fin/shared/dates';
+import { formatMoney, savingsRate } from '@fin/shared/money';
 import type { Metadata } from 'next';
 import { CategoryTag } from 'components/ui/Money';
 import { EmptyState, PageHeader, Panel } from 'components/ui/Panel';
 import { YearSelect } from 'features/analytics/YearSelect';
 import { CashflowChart } from 'features/dashboard/charts';
+import type { CategoryTotal, YearReport } from 'features/types';
 import { currentUserId } from 'lib/auth';
 import { cn } from 'lib/cn';
-import { getServices } from 'server/container';
-import { savingsRate, type CategoryTotal } from 'server/modules/analytics/analytics.calc';
-import { monthLabel, todayISO } from 'shared/dates';
-import { formatMoney } from 'shared/money';
+import { core } from 'lib/services';
 
 export const metadata: Metadata = { title: 'Аналітика' };
 
@@ -41,7 +41,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const { year: yearParam } = await searchParams;
   const parsed = Number(yearParam);
   const year = Number.isInteger(parsed) && parsed > 1990 && parsed < 2100 ? parsed : Number(todayISO().slice(0, 4));
-  const r = await getServices().analytics.yearReport(userId, year);
+  const r = await core<YearReport>(`/analytics/year?year=${year}`, { userId });
   const cur = r.baseCurrency;
   const hasData = r.totals.income > 0 || r.totals.expense > 0;
   const activeMonths = r.series.filter((p) => p.income || p.expense);

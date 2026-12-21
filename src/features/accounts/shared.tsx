@@ -1,11 +1,11 @@
 'use client';
 
+import { formatMoney, toMinor } from '@fin/shared/money';
 import { CreditCard, Landmark, PiggyBank, Wallet, type LucideIcon } from 'lucide-react';
 import useSWR from 'swr';
 import type { AccountDto } from '../types';
 import { fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
-import { formatMoney, toMinor } from 'shared/money';
 
 export const ACCOUNT_META: Record<AccountDto['type'], { label: string; icon: LucideIcon }> = {
   card: { label: 'Картка', icon: CreditCard },

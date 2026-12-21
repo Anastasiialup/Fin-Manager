@@ -209,6 +209,16 @@ module.exports = {
       },
     },
     {
+      // тести й скрипти сервісів користуються devDependencies кореня монорепозиторію
+      files: ['services/*/test/**/*', 'services/*/scripts/**/*', 'services/*/*.config.ts', 'packages/*/test/**/*'],
+      rules: {
+        'import/no-extraneous-dependencies': ['error', {
+          devDependencies: true,
+          packageDir: [__dirname, `${__dirname}/services/core`, `${__dirname}/services/integrations`, `${__dirname}/packages/shared`, `${__dirname}/packages/service-kit`],
+        }],
+      },
+    },
+    {
       // модульне розширення next-auth вимагає interface
       files: ['src/lib/auth.config.ts', 'database/migrator.ts'],
       rules: { '@typescript-eslint/consistent-type-definitions': 'off' },

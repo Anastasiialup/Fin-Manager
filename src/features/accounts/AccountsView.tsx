@@ -1,5 +1,7 @@
 'use client';
 
+import { formatDate } from '@fin/shared/dates';
+import { formatMoney, toMinor } from '@fin/shared/money';
 import {
   Archive, ArchiveRestore, ArrowLeftRight, Pencil, Plus, Trash2, Undo2,
 } from 'lucide-react';
@@ -14,8 +16,6 @@ import { EmptyState, PageHeader, Panel, Skeleton } from 'components/ui/Panel';
 import { api, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { formatDate } from 'shared/dates';
-import { formatMoney, toMinor } from 'shared/money';
 
 const KIND_LABEL: Record<TransferDto['kind'], string> = { manual: 'Переказ', roundup: 'Заокруглення', goal: 'Ціль' };
 

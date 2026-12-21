@@ -9,8 +9,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // шрифт з кирилицею для PDF-звітів має потрапити у серверну збірку (Vercel)
-  outputFileTracingIncludes: { '/api/reports': ['./assets/fonts/**'] },
+  // спільний пакет монорепозиторію (TypeScript-джерела) компілюється разом із фронтендом
+  transpilePackages: ['@fin/shared'],
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'ik.imagekit.io' }],
   },

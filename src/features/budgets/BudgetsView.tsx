@@ -1,5 +1,7 @@
 'use client';
 
+import { dayOfMonth, daysInMonth, todayISO } from '@fin/shared/dates';
+import { formatMoney, fromMinor } from '@fin/shared/money';
 import { Gauge, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import useSWR from 'swr';
@@ -12,8 +14,6 @@ import { EmptyState, PageHeader, Panel, Skeleton } from 'components/ui/Panel';
 import { api, ApiError, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { dayOfMonth, daysInMonth, todayISO } from 'shared/dates';
-import { formatMoney, fromMinor } from 'shared/money';
 
 const STATUS = {
   ok: { label: 'У межах', cls: 'bg-income-soft text-income' },

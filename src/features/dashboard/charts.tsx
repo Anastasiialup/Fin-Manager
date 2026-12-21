@@ -1,10 +1,10 @@
 'use client';
 
+import { monthLabel } from '@fin/shared/dates';
+import { formatMoney } from '@fin/shared/money';
 import {
   Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { monthLabel } from 'shared/dates';
-import { formatMoney } from 'shared/money';
 
 type Point = { month: string; income: number; expense: number; net: number };
 

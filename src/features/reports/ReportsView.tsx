@@ -1,11 +1,11 @@
 'use client';
 
+import { addMonths, formatDate, monthStart, todayISO } from '@fin/shared/dates';
 import { FileDown, FileSpreadsheet, FileText } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Field } from 'components/ui/Field';
 import { PageHeader, Panel } from 'components/ui/Panel';
 import { cn } from 'lib/cn';
-import { addMonths, formatDate, monthStart, todayISO } from 'shared/dates';
 
 const SECTIONS = [
   { id: 'summary', label: 'Підсумки', hint: 'доходи, витрати, норма заощаджень' },

@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Sidebar } from 'components/layout/Sidebar';
+import type { ProfileDto } from 'features/types';
 import { auth, signOut } from 'lib/auth';
-import { getServices } from 'server/container';
+import { core } from 'lib/services';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await auth();
@@ -10,11 +11,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!userId) redirect('/login');
 
   // сесія є, а користувача вже немає (акаунт видалено) — очищаємо cookie, інакше middleware зациклить редиректи
-  const profile = await getServices().users.getProfile(userId).catch(() => null);
+  const profile = await core<ProfileDto>('/profile', { userId }).catch(() => null);
   if (!profile) redirect('/api/session/reset');
 
   // регулярні платежі, дата яких настала, створюються при відкритті застосунку (ідемпотентно)
-  await getServices().recurring.materializeDue(userId).catch((err) => {
+  await core('/recurring/materialize', { userId, method: 'POST' }).catch((err) => {
     // eslint-disable-next-line no-console
     console.error('[recurring] materialize failed', err);
   });

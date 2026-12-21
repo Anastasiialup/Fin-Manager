@@ -1,5 +1,7 @@
 'use client';
 
+import { formatDate } from '@fin/shared/dates';
+import { SUPPORTED_CURRENCIES, formatMoney, toMinor } from '@fin/shared/money';
 import {
   CalendarDays, Check, ImagePlus, Pencil, PiggyBank, Plus, Target, Trash2, Undo2,
 } from 'lucide-react';
@@ -15,8 +17,6 @@ import { EmptyState, PageHeader, Skeleton } from 'components/ui/Panel';
 import { api, ApiError, fetcher, uploadImage } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
-import { formatDate } from 'shared/dates';
-import { SUPPORTED_CURRENCIES, formatMoney, toMinor } from 'shared/money';
 
 const PALETTE = ['#1d4734', '#b07a1e', '#275c44', '#7a5b2e', '#3f6b5a'];
 

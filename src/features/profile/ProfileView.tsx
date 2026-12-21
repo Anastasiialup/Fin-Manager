@@ -1,5 +1,7 @@
 'use client';
 
+import { formatDate } from '@fin/shared/dates';
+import { SUPPORTED_CURRENCIES } from '@fin/shared/money';
 import { Camera } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
@@ -13,8 +15,6 @@ import { Field } from 'components/ui/Field';
 import { PageHeader, Panel, Skeleton } from 'components/ui/Panel';
 import { api, ApiError, fetcher, uploadImage } from 'lib/api-client';
 import { notify } from 'lib/toast';
-import { formatDate } from 'shared/dates';
-import { SUPPORTED_CURRENCIES } from 'shared/money';
 
 export function ProfileView() {
   const router = useRouter();

@@ -5,8 +5,8 @@ import Credentials from 'next-auth/providers/credentials';
 import GitHub from 'next-auth/providers/github';
 import Google from 'next-auth/providers/google';
 import { z } from 'zod';
-import { getServices } from '../server/container';
 import { authConfig } from './auth.config';
+import { core, ServiceError } from './services';
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -43,7 +43,15 @@ export const {
       async authorize(raw) {
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) return null;
-        return getServices().users.verifyCredentials(parsed.data.email, parsed.data.password);
+        // пароль перевіряє основний сервіс; шлюз отримує лише id, email та ім'я
+        try {
+          return await core<{ id: string; email: string; username: string }>('/internal/auth/verify', {
+            method: 'POST', body: parsed.data,
+          });
+        } catch (err) {
+          if (err instanceof ServiceError && err.status === 401) return null;
+          throw err;
+        }
       },
     }),
     ...oauthProviders,
@@ -53,13 +61,13 @@ export const {
     /*
      * У v1 вхід через Google падав для нового користувача (звернення до existing[0] після вставки),
      * а користувачі GitHub взагалі не потрапляли в БД. Тепер обидва провайдери
-     * проходять через ensureOAuthUser, і в токен записується id з нашої БД.
+     * проходять через основний сервіс (ensureOAuthUser), і в токен записується id з нашої БД.
      */
     async signIn({ user, account }) {
       if (!account || account.provider === 'credentials') return true;
       if (!user.email) return false;
-      const dbUser = await getServices().users.ensureOAuthUser({
-        email: user.email, name: user.name, image: user.image,
+      const dbUser = await core<{ id: number; username: string }>('/internal/auth/oauth', {
+        method: 'POST', body: { email: user.email, name: user.name, image: user.image },
       });
       user.id = String(dbUser.id);
       user.username = dbUser.username;

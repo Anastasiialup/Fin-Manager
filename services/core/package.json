@@ -1,0 +1,34 @@
+{
+  "name": "@fin/core",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Основний сервіс «Фін»: користувачі, рахунки, операції, планування, аналітика (єдиний власник бази даних)",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "tsx src/main.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed-demo.ts",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@fin/service-kit": "*",
+    "@fin/shared": "*",
+    "@neondatabase/serverless": "^1.2.2",
+    "@nestjs/common": "^11.1.6",
+    "@nestjs/core": "^11.1.6",
+    "@nestjs/platform-express": "^11.1.6",
+    "@nestjs/schedule": "^6.0.1",
+    "bcryptjs": "^3.0.2",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.1.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fin/integrations": "*",
+    "dotenv": "^16.5.0",
+    "drizzle-kit": "^0.31.11"
+  }
+}
