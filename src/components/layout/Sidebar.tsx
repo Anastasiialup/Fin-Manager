@@ -1,7 +1,8 @@
 'use client';
 
 import {
-  ArrowLeftRight, ChartColumn, Gauge, LayoutDashboard, LogOut, Menu, Tags, Target, X,
+  ArrowLeftRight, ChartColumn, FileDown, Gauge, LayoutDashboard, LogOut, Menu, PiggyBank, Repeat,
+  Tags, Target, Upload, Wallet, X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,13 +10,38 @@ import { useEffect, useState } from 'react';
 import { Logo } from './Logo';
 import { cn } from 'lib/cn';
 
-const NAV = [
-  { href: '/dashboard', label: 'Огляд', icon: LayoutDashboard },
-  { href: '/transactions', label: 'Операції', icon: ArrowLeftRight },
-  { href: '/budgets', label: 'Бюджети', icon: Gauge },
-  { href: '/goals', label: 'Цілі', icon: Target },
-  { href: '/analytics', label: 'Аналітика', icon: ChartColumn },
-  { href: '/categories', label: 'Категорії', icon: Tags },
+const NAV_GROUPS = [
+  {
+    label: 'Гроші',
+    items: [
+      { href: '/dashboard', label: 'Огляд', icon: LayoutDashboard },
+      { href: '/transactions', label: 'Операції', icon: ArrowLeftRight },
+      { href: '/accounts', label: 'Рахунки', icon: Wallet },
+      { href: '/jars', label: 'Скарбнички', icon: PiggyBank },
+    ],
+  },
+  {
+    label: 'Планування',
+    items: [
+      { href: '/budgets', label: 'Бюджети', icon: Gauge },
+      { href: '/goals', label: 'Цілі', icon: Target },
+      { href: '/recurring', label: 'Регулярні платежі', icon: Repeat },
+    ],
+  },
+  {
+    label: 'Аналіз',
+    items: [
+      { href: '/analytics', label: 'Аналітика', icon: ChartColumn },
+      { href: '/reports', label: 'Звіти', icon: FileDown },
+    ],
+  },
+  {
+    label: 'Дані',
+    items: [
+      { href: '/import', label: 'Імпорт виписок', icon: Upload },
+      { href: '/categories', label: 'Категорії й правила', icon: Tags },
+    ],
+  },
 ];
 
 type SidebarProps = {
@@ -30,54 +56,65 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
   useEffect(() => setOpen(false), [pathname]);
 
   const nav = (
-    <nav aria-label="Основна навігація" className="flex flex-col gap-0.5">
+    <nav aria-label="Основна навігація" className="flex flex-col gap-2.5">
       {
-        NAV.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={ href }
-              href={ href }
-              aria-current={ active ? 'page' : undefined }
-              className={
-                cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
-                  active ? 'bg-white/12 font-medium text-white' : 'text-white/70 hover:bg-white/6 hover:text-white',
-                )
+        NAV_GROUPS.map((group) => (
+          <div key={ group.label }>
+            <p className="mb-0.5 px-3 text-[10.5px] font-medium tracking-wide text-white/40">{ group.label }</p>
+            <div className="flex flex-col gap-0.5">
+              {
+                group.items.map(({ href, label, icon: Icon }) => {
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={ href }
+                      href={ href }
+                      aria-current={ active ? 'page' : undefined }
+                      className={
+                        cn(
+                          'flex items-center gap-3 rounded-lg px-3 py-[4px] text-[13.5px] transition-colors',
+                          active ? 'bg-white/12 font-medium text-white' : 'text-white/70 hover:bg-white/6 hover:text-white',
+                        )
+                      }
+                    >
+                      <Icon size={ 16 } strokeWidth={ active ? 2.2 : 1.8 } aria-hidden />
+                      { label }
+                    </Link>
+                  );
+                })
               }
-            >
-              <Icon size={ 18 } strokeWidth={ active ? 2.2 : 1.8 } aria-hidden />
-              { label }
-            </Link>
-          );
-        })
+            </div>
+          </div>
+        ))
       }
     </nav>
   );
 
   const account = (
-    <div className="border-t border-white/10 pt-4">
+    <div className="flex items-center gap-1 border-t border-white/10 pt-3">
       <Link
         href="/profile"
         className={
           cn(
-            'flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-white/6',
+            'flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/6',
             pathname === '/profile' && 'bg-white/12',
           )
         }
       >
-        <Avatar name={ user.username } src={ user.image } />
+        <Avatar name={ user.username } src={ user.image } size={ 32 } />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-medium text-white">{ user.username }</span>
-          <span className="block truncate text-[12px] text-white/55">{ user.email }</span>
+          <span className="block truncate text-[13.5px] font-medium text-white">{ user.username }</span>
+          <span className="block truncate text-[11.5px] text-white/55">{ user.email }</span>
         </span>
       </Link>
       <form action={ signOutAction }>
         <button
           type="submit"
-          className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] text-white/60 hover:bg-white/6 hover:text-white"
+          title="Вийти"
+          aria-label="Вийти"
+          className="rounded-lg p-2 text-white/55 transition-colors hover:bg-white/6 hover:text-white"
         >
-          <LogOut size={ 16 } aria-hidden /> Вийти
+          <LogOut size={ 17 } aria-hidden />
         </button>
       </form>
     </div>
@@ -113,7 +150,7 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
       <aside
         className={
           cn(
-            'fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col gap-6 bg-forest px-4 py-5 text-white',
+            'fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col gap-4 bg-forest px-4 py-4 text-white',
             'transition-transform duration-200 lg:translate-x-0',
             open ? 'translate-x-0' : '-translate-x-full',
           )
@@ -125,7 +162,7 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
             <X size={ 20 } />
           </button>
         </div>
-        <div className="flex-1">{ nav }</div>
+        <div className="sidebar-scroll -mx-1 flex-1 overflow-y-auto px-1">{ nav }</div>
         { account }
       </aside>
     </>
