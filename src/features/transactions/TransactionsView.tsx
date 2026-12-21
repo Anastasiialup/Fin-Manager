@@ -6,6 +6,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import useSWR from 'swr';
+import { useAccounts } from '../accounts/shared';
 import type { CategoryDto, TransactionDto, TransactionsPage } from '../types';
 import { CurrencyConverterDialog } from './CurrencyConverterDialog';
 import { TransactionDialog } from './TransactionDialog';
@@ -66,6 +67,7 @@ export function TransactionsView() {
   const period = get('period', 'all');
   const type = get('type');
   const categoryId = get('category');
+  const accountId = get('account');
   const sort = get('sort', 'occurredOn') as SortKey;
   const order = get('order', 'desc');
   const page = Number(get('page', '1')) || 1;
@@ -90,16 +92,18 @@ export function TransactionsView() {
     const s = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort, order });
     if (type) s.set('type', type);
     if (categoryId) s.set('categoryId', categoryId);
+    if (accountId) s.set('accountId', accountId);
     if (range.from) s.set('from', range.from);
     if (range.to) s.set('to', range.to);
     if (q) s.set('q', q);
     return s.toString();
-  }, [page, pageSize, sort, order, type, categoryId, range.from, range.to, q]);
+  }, [page, pageSize, sort, order, type, categoryId, accountId, range.from, range.to, q]);
 
   const {
     data, error, isLoading, mutate,
   } = useSWR<TransactionsPage>(`/api/transactions?${query}`, fetcher, { keepPreviousData: true });
   const { data: categories } = useSWR<CategoryDto[]>('/api/categories', fetcher);
+  const { data: accounts } = useAccounts();
 
   const [editing, setEditing] = useState<TransactionDto | null>(null);
   const [creating, setCreating] = useState(false);
@@ -107,7 +111,7 @@ export function TransactionsView() {
   const [deleting, setDeleting] = useState<TransactionDto | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const filtersActive = Boolean(type || categoryId || q || period !== 'all');
+  const filtersActive = Boolean(type || categoryId || accountId || q || period !== 'all');
   const base = data?.baseCurrency ?? 'UAH';
 
   async function remove() {
@@ -216,6 +220,15 @@ export function TransactionsView() {
           }
         </select>
         <select
+          aria-label="Рахунок"
+          className="control lg:w-44"
+          value={ accountId }
+          onChange={ (e) => update({ account: e.target.value || null }) }
+        >
+          <option value="">Усі рахунки</option>
+          { (accounts ?? []).map((a) => <option key={ a.id } value={ a.id }>{ a.name }</option>) }
+        </select>
+        <select
           aria-label="Період"
           className="control lg:w-44"
           value={ period }
@@ -300,6 +313,9 @@ export function TransactionsView() {
                     </td>
                     <td className="max-w-[22rem]">
                       <span className="line-clamp-1">{ t.description || <span className="text-faint">{ t.type === 'income' ? 'Дохід' : 'Витрата' }</span> }</span>
+                      <span className="mt-0.5 hidden text-[12px] text-faint md:block">
+                        { t.accountName }{ t.source !== 'manual' && ` · ${({ recurring: 'регулярний платіж', monobank: 'Monobank', csv: 'імпорт CSV' } as Record<string, string>)[t.source] ?? t.source}` }
+                      </span>
                       <span className="mt-0.5 block text-[12px] text-muted md:hidden"><CategoryTag name={ t.categoryName } color={ t.categoryColor } /></span>
                     </td>
                     <td className="hidden max-w-[14rem] md:table-cell"><CategoryTag name={ t.categoryName } color={ t.categoryColor } /></td>

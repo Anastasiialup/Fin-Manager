@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import useSWR from 'swr';
+import { AccountSelect, useAccounts } from '../accounts/shared';
 import type { CategoryDto, TransactionDto } from '../types';
 import { Button } from 'components/ui/Button';
 import { Dialog } from 'components/ui/Dialog';
@@ -10,7 +11,6 @@ import { api, ApiError, fetcher } from 'lib/api-client';
 import { cn } from 'lib/cn';
 import { notify } from 'lib/toast';
 import { todayISO } from 'shared/dates';
-import { SUPPORTED_CURRENCIES } from 'shared/money';
 
 type Props = {
   open: boolean;
@@ -23,14 +23,14 @@ type Props = {
 type FormState = {
   type: 'income' | 'expense';
   amount: string;
-  currency: string;
+  accountId: string;
   occurredOn: string;
   categoryId: string;
   description: string;
 };
 
-const empty = (currency: string): FormState => ({
-  type: 'expense', amount: '', currency, occurredOn: todayISO(), categoryId: '', description: '',
+const empty = (accountId: string): FormState => ({
+  type: 'expense', amount: '', accountId, occurredOn: todayISO(), categoryId: '', description: '',
 });
 
 /**
@@ -41,7 +41,12 @@ export function TransactionDialog({
   open, onClose, onSaved, initial, defaultCurrency = 'UAH',
 }: Props) {
   const { data: categories } = useSWR<CategoryDto[]>(open ? '/api/categories' : null, fetcher);
-  const [form, setForm] = useState<FormState>(empty(defaultCurrency));
+  const { data: accounts } = useAccounts();
+  const defaultAccount = String(
+    (accounts ?? []).find((a) => !a.archived && a.type !== 'jar' && a.currency === defaultCurrency)?.id
+    ?? (accounts ?? []).find((a) => !a.archived)?.id ?? '',
+  );
+  const [form, setForm] = useState<FormState>(empty(defaultAccount));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -51,15 +56,16 @@ export function TransactionDialog({
     setForm(initial ? {
       type: initial.type,
       amount: initial.amount,
-      currency: initial.currency,
+      accountId: String(initial.accountId),
       occurredOn: initial.occurredOn,
       categoryId: initial.categoryId ? String(initial.categoryId) : '',
       description: initial.description ?? '',
-    } : empty(defaultCurrency));
-  }, [open, initial, defaultCurrency]);
+    } : empty(defaultAccount));
+  }, [open, initial, defaultAccount]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const options = (categories ?? []).filter((c) => c.type === form.type);
+  const selected = accounts?.find((a) => String(a.id) === form.accountId);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -68,7 +74,7 @@ export function TransactionDialog({
     const body = {
       type: form.type,
       amount: form.amount.replace(',', '.').replace(/\s/g, ''),
-      currency: form.currency,
+      accountId: Number(form.accountId),
       occurredOn: form.occurredOn,
       categoryId: form.categoryId ? Number(form.categoryId) : null,
       description: form.description.trim() || null,
@@ -127,8 +133,8 @@ export function TransactionDialog({
           }
         </div>
 
-        <div className="grid grid-cols-[1fr_7rem] gap-3">
-          <Field label="Сума" error={ errors.amount }>
+        <div className="grid gap-3 sm:grid-cols-[1fr_1.2fr]">
+          <Field label={ `Сума${selected ? `, ${selected.currency}` : ''}` } error={ errors.amount }>
             <input
               className="control num text-lg"
               inputMode="decimal"
@@ -140,10 +146,13 @@ export function TransactionDialog({
               autoFocus
             />
           </Field>
-          <Field label="Валюта" error={ errors.currency }>
-            <select className="control" value={ form.currency } onChange={ (e) => set('currency', e.target.value) }>
-              { SUPPORTED_CURRENCIES.map((c) => <option key={ c } value={ c }>{ c }</option>) }
-            </select>
+          <Field label="Рахунок" error={ errors.accountId }>
+            <AccountSelect
+              accounts={ accounts }
+              value={ form.accountId }
+              onChange={ (v) => set('accountId', v) }
+              filter={ (a) => form.type === 'income' || !a.lockedNow }
+            />
           </Field>
         </div>
 

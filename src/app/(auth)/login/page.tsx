@@ -5,5 +5,5 @@ import { enabledOAuth } from 'lib/auth';
 export const metadata: Metadata = { title: 'Вхід' };
 
 export default function LoginPage() {
-  return <LoginForm oauth={ enabledOAuth } />;
+  return <LoginForm oauth={ { ...enabledOAuth, showSetupHint: process.env.NODE_ENV !== 'production' } } />;
 }

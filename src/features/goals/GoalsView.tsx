@@ -1,10 +1,11 @@
 'use client';
 
 import {
-  CalendarDays, Check, ImagePlus, Pencil, Plus, Target, Trash2, Undo2,
+  CalendarDays, Check, ImagePlus, Pencil, PiggyBank, Plus, Target, Trash2, Undo2,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import useSWR from 'swr';
+import { AccountSelect, useAccounts } from '../accounts/shared';
 import type { ContributionDto, GoalDto } from '../types';
 import { Button, IconButton } from 'components/ui/Button';
 import { ConfirmDialog, Dialog } from 'components/ui/Dialog';
@@ -32,10 +33,16 @@ function GoalCover({ goal }: { goal: GoalDto }) {
   );
 }
 
-type GoalForm = { name: string; description: string; price: string; currency: string; targetDate: string; photo: string | null };
+type GoalForm = {
+  name: string; description: string; price: string; currency: string; targetDate: string; photo: string | null; jarAccountId: string;
+};
 
 function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: GoalDto | null; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState<GoalForm>({ name: '', description: '', price: '', currency: 'UAH', targetDate: '', photo: null });
+  const [form, setForm] = useState<GoalForm>({
+    name: '', description: '', price: '', currency: 'UAH', targetDate: '', photo: null, jarAccountId: '',
+  });
+  const { data: accounts } = useAccounts();
+  const jars = (accounts ?? []).filter((a) => a.type === 'jar');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -50,7 +57,10 @@ function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: Goa
       currency: goal.currency,
       targetDate: goal.targetDate ?? '',
       photo: goal.photo,
-    } : { name: '', description: '', price: '', currency: 'UAH', targetDate: '', photo: null });
+      jarAccountId: goal.jarAccountId ? String(goal.jarAccountId) : '',
+    } : {
+      name: '', description: '', price: '', currency: 'UAH', targetDate: '', photo: null, jarAccountId: '',
+    });
   }, [open, goal]);
 
   async function onFile(file?: File) {
@@ -77,6 +87,7 @@ function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: Goa
       currency: form.currency,
       targetDate: form.targetDate || null,
       photo: form.photo,
+      jarAccountId: form.jarAccountId ? Number(form.jarAccountId) : null,
     };
     try {
       if (goal) await api(`/api/goals/${goal.id}`, { method: 'PATCH', body });
@@ -120,6 +131,15 @@ function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: Goa
             </select>
           </Field>
         </div>
+        <Field
+          label="Збирати в скарбничці"
+          hint={ form.jarAccountId ? 'Прогрес = баланс скарбнички, поповнення — переказом з рахунку' : 'Без скарбнички внески просто записуються в ціль' }
+        >
+          <select className="control" value={ form.jarAccountId } onChange={ (e) => setForm({ ...form, jarAccountId: e.target.value }) }>
+            <option value="">Без скарбнички</option>
+            { jars.map((j) => <option key={ j.id } value={ j.id }>{ j.name } ({ j.currency })</option>) }
+          </select>
+        </Field>
         <Field label="Бажана дата" hint="Необовʼязково" error={ errors.targetDate }>
           <input type="date" className="control" value={ form.targetDate } onChange={ (e) => setForm({ ...form, targetDate: e.target.value }) } />
         </Field>
@@ -147,11 +167,16 @@ function ContributeDialog({ goal, onClose, onSaved }: { goal: GoalDto | null; on
   const [amount, setAmount] = useState('');
   const [withdraw, setWithdraw] = useState(false);
   const [note, setNote] = useState('');
+  const [fromAccount, setFromAccount] = useState('');
+  const { data: accounts } = useAccounts();
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const { data: history } = useSWR<ContributionDto[]>(goal ? `/api/goals/${goal.id}/contributions` : null, fetcher);
 
-  useEffect(() => { setAmount(''); setNote(''); setWithdraw(false); setError(undefined); }, [goal]);
+  useEffect(() => {
+    setAmount(''); setNote(''); setWithdraw(false); setError(undefined);
+    setFromAccount(String(accounts?.find((a) => a.type !== 'jar' && a.currency === goal?.currency)?.id ?? ''));
+  }, [goal, accounts]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -160,7 +185,12 @@ function ContributeDialog({ goal, onClose, onSaved }: { goal: GoalDto | null; on
     try {
       const value = amount.replace(',', '.').replace(/\s/g, '');
       const updated = await api<GoalDto>(`/api/goals/${goal.id}/contributions`, {
-        method: 'POST', body: { amount: withdraw ? `-${value}` : value, note: note || null },
+        method: 'POST',
+        body: {
+          amount: withdraw ? `-${value}` : value,
+          note: note || null,
+          fromAccountId: goal.jarAccountId && fromAccount ? Number(fromAccount) : undefined,
+        },
       });
       notify.success(updated.status === 'achieved' && goal.status !== 'achieved' ? `Ціль «${goal.name}» досягнута!` : 'Збережено');
       onSaved();
@@ -213,6 +243,13 @@ function ContributeDialog({ goal, onClose, onSaved }: { goal: GoalDto | null; on
         <Field label={ `Сума, ${goal?.currency ?? ''}` } error={ error }>
           <input className="control num text-lg" inputMode="decimal" value={ amount } onChange={ (e) => setAmount(e.target.value) } required autoFocus />
         </Field>
+        {
+          goal?.jarAccountId && (
+            <Field label={ withdraw ? 'Повернути на рахунок' : 'З рахунку' } hint={ `Гроші буде переказано ${withdraw ? 'зі' : 'в'} скарбничк${withdraw ? 'и' : 'у'} «${goal.jarName}»` }>
+              <AccountSelect accounts={ accounts } value={ fromAccount } onChange={ setFromAccount } filter={ (a) => a.type !== 'jar' } />
+            </Field>
+          )
+        }
         <Field label="Коментар" hint="Необовʼязково">
           <input className="control" value={ note } onChange={ (e) => setNote(e.target.value) } maxLength={ 255 } />
         </Field>
@@ -305,6 +342,13 @@ export function GoalsView() {
                       <div>
                         <h2 className="font-display text-[17px] font-medium tracking-tight">{ g.name }</h2>
                         { g.description && <p className="mt-0.5 line-clamp-2 text-[13px] text-muted">{ g.description }</p> }
+                        {
+                          g.jarName && (
+                            <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-ochre-soft px-2 py-0.5 text-[12px] text-ochre">
+                              <PiggyBank size={ 12 } aria-hidden /> у скарбничці «{ g.jarName }»{ g.jarLocked ? ', заблоковано' : '' }
+                            </p>
+                          )
+                        }
                       </div>
                       <div>
                         <div className="mb-1.5 flex items-baseline justify-between">

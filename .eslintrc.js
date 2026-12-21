@@ -193,7 +193,7 @@ module.exports = {
     // Auth.js передбачає модифікацію token/session/user у колбеках
     'no-param-reassign': ['error', { props: true, ignorePropertyModificationsFor: ['token', 'session', 'user', 'acc'] }],
     '@typescript-eslint/no-use-before-define': ['error', { functions: false }],
-    'max-len': ['error', { code: 140, ignoreStrings: true, ignoreTemplateLiterals: true, ignoreComments: true }],
+    'max-len': ['error', { code: 160, ignoreStrings: true, ignoreTemplateLiterals: true, ignoreComments: true }],
   },
   overrides: [
     {
