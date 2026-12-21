@@ -1,11 +1,13 @@
-# Фін — фінансовий планувальник (v2)
+# Фін — фінансовий планувальник (v3, сервісно-орієнтована архітектура)
 
 Вебзастосунок для обліку особистих фінансів: доходи й витрати в кількох валютах, бюджети за категоріями,
 цілі з внесками, аналітика з прогнозом витрат і підказками.
 
-Версія 2 — результат реінжинірингу курсового проєкту 2025 року
-(дисципліна «Розробка та реінжиніринг програмних систем»). Що змінилось і чому — у
-[docs/REENGINEERING.md](docs/REENGINEERING.md).
+Версія 3 — результат реінжинірингу курсового проєкту 2025 року
+(дисципліна «Розробка та реінжиніринг програмних систем»): монолітний Next.js-застосунок
+перетворено на три сервіси — фронтенд-шлюз (Next.js), основний сервіс і сервіс інтеграцій (NestJS).
+Що змінилось і чому — у [docs/REENGINEERING.md](docs/REENGINEERING.md), схема сервісів —
+у [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), патерни — у [docs/PATTERNS.md](docs/PATTERNS.md).
 
 ## Запуск
 
@@ -31,13 +33,14 @@ Redirect URI: `http://localhost:3000/api/auth/callback/google` і `https://<до
 Значення — у `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`. Акаунт, створений через Google, отримує ті самі
 категорії й рахунки за замовчуванням, що й звичайна реєстрація.
 
-### Розгортання на Vercel
-Змінні середовища: `DATABASE_URL`, `AUTH_SECRET`, `EXCHANGE_RATE_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-`CRON_SECRET` (будь-який довгий випадковий рядок). `vercel.json` щодня викликає `/api/cron/recurring`, який створює
-операції за регулярними платежами; крім того, вони створюються під час кожного відкриття застосунку.
+### Розгортання
+Сайт (шлюз) — на Vercel зі змінними `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CORE_URL`, `INTEGRATIONS_URL`.
+Сервіси NestJS — на Render за `render.yaml` (або Railway / Fly.io): основному потрібні `DATABASE_URL` і `AUTH_SECRET`,
+сервісу інтеграцій — `AUTH_SECRET`, `EXCHANGE_RATE_API_KEY` і ключі ImageKit. `AUTH_SECRET` має бути однаковим усюди.
+Регулярні платежі створює планувальник основного сервісу щодня о 00:05 за Києвом, а також шлюз під час відкриття застосунку.
 
 ### Міграції
-Кожен файл з `database/migrations` виконується в окремій транзакції й записується в таблицю `_migrations`,
+Кожен файл з `services/core/database/migrations` виконується в окремій транзакції й записується в таблицю `_migrations`,
 тож повторний запуск безпечний. `0004_accounts` створює кожному користувачу «Основний рахунок» і прив'язує до нього всі старі операції.
 
 ## Можливості
@@ -58,49 +61,49 @@ Redirect URI: `http://localhost:3000/api/auth/callback/google` і `https://<до
 
 | Команда | Що робить |
 |---|---|
-| `npm run dev` | сервер розробки |
-| `npm run build` / `npm start` | продакшн-збірка й запуск |
-| `npm run lint` | TypeScript + ESLint |
-| `npm test` / `npm run test:coverage` | 98 тестів: unit + інтеграційні на справжньому Postgres (PGlite у пам'яті, лише для тестів) |
-| `npm run db:migrate` | міграції схеми |
+| `npm run dev` | **запускає все**: сайт (3000), основний сервіс (4000), сервіс інтеграцій (4100) |
+| `npm run build` / `npm start` | продакшн-збірка сайту й запуск усіх трьох частин |
+| `npm run lint` | TypeScript (три проєкти) + ESLint |
+| `npm test` / `npm run test:coverage` | 127 тестів: доменні на справжньому Postgres (PGlite), HTTP e2e обох сервісів, контрактний між сервісами, шлюз |
+| `npm run db:migrate` | міграції схеми (виконує основний сервіс) |
 | `npm run db:seed` | демо-дані |
+
+Окремо можна запустити `npm run dev:web`, `npm run dev:core`, `npm run dev:integrations`.
+NestJS окремо встановлювати не треба: це звичайні пакети, їх ставить `npm install`.
+Потрібен Node.js 20.19 або новіший.
 
 ## Архітектура
 
 ```
-src/
-  app/                   маршрути Next.js (App Router)
-    (app)/…              сторінки застосунку за авторизацією: огляд, операції, бюджети, цілі, аналітика…
-    (auth)/…             вхід і реєстрація (server actions)
-    api/…                тонкі HTTP-обробники: розбір запиту → сервіс → JSON
-  server/
-    http/                обгортка маршрутів (сесія, 401/404/422/500), помилки
-    events/              шина подій (Observer)
-    modules/<домен>/     бізнес-логіка і доступ до даних: accounts (рахунки, скарбнички, перекази),
-                         transactions, recurring, import, reports, categories, goals, budgets,
-                         analytics, users, rates, uploads
-    services.ts          граф сервісів (Composition Root, впровадження залежностей)
-    container.ts         реальна інфраструктура: Neon, курси валют, Monobank, ImageKit
-  shared/                код для сервера й браузера: гроші в копійках, дати, правила валідації (zod)
-  features/              клієнтські екрани
-  components/ui          дизайн-система: кнопки, поля, діалоги, таблиці, суми
-database/
-  schema.ts              схема Drizzle
-  migrations/            SQL-міграції v1 → v2
-  migrator.ts            раннер міграцій
-test/                    тести
+src/                         web — фронтенд і API-шлюз (Next.js 15)
+  app/(app)/…, (auth)/…      сторінки; дані беруться з основного сервісу через lib/services.ts
+  app/api/[...path]/         API-шлюз: сесія → підписаний токен → потрібний сервіс
+  app/api/auth/              Auth.js (сесії, Google, GitHub)
+  features/, components/     інтерфейс
+services/
+  core/                      основний сервіс (NestJS) — єдиний власник БД
+    src/api/                 контролери (рахунки, операції, планування, профіль, імпорт, службовий вхід)
+    src/domain/              доменні сервіси, шина подій, порти, Composition Root
+    src/integrations/        HTTP-клієнт сервісу інтеграцій (реалізує порти домену)
+    src/scheduler.ts         щоденне створення регулярних платежів
+    database/                схема Drizzle, SQL-міграції, раннер
+    scripts/                 migrate, seed
+  integrations/              сервіс інтеграцій (NestJS) — без БД
+    src/rates|statements|reports|images
+packages/
+  shared/                    гроші, дати, валідація, помилки, контракти між сервісами, токени
+  service-kit/               спільне для Nest-сервісів: запуск, guard токенів, Zod-пайпи, фільтр помилок
 ```
 
-Стек: Next.js 15, React 19, TypeScript, Drizzle ORM, PostgreSQL (Neon), Auth.js, Zod, SWR,
-Tailwind CSS 4, Recharts, pdf-lib, Jest + PGlite.
-
-Патерни проєктування та навіщо кожен — у [docs/PATTERNS.md](docs/PATTERNS.md).
+Стек: Next.js 15, React 19, NestJS 11, TypeScript, Drizzle ORM, PostgreSQL (Neon), Auth.js, Zod, jose (JWT),
+SWR, Tailwind CSS 4, Recharts, pdf-lib, Jest + SWC + Supertest + PGlite, npm workspaces, concurrently.
 
 ## Безпека
 
-- Ідентифікатор користувача береться лише із сесії; усі запити до БД фільтруються за ним.
+- Ідентифікатор користувача береться лише із сесії; шлюз передає його сервісам у підписаному токені (5 хв), і всі запити до БД фільтруються за ним.
+- Сервіси перевіряють підпис і того, хто їх викликає; службові маршрути входу ззовні недоступні.
 - Клієнт не може змінити службові поля (userId, суму в базовій валюті, курс): дозволені поля задано явно.
-- Ключі API (курси валют, ImageKit, Google OAuth) зберігаються лише на сервері, у `.env`.
+- Ключі API курсів і ImageKit має лише сервіс інтеграцій, рядок підключення до БД — лише основний сервіс.
 - Токен Monobank використовується лише для одного запиту й ніде не зберігається.
 - Заблоковану скарбничку не можна випадково спорожнити: перекази з неї відхиляються (423) до дати розблокування.
 - Паролі — bcrypt (12 раундів), вимоги до складності, пароль ніде не логується й не повертається клієнтом.
