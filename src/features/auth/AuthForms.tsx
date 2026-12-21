@@ -71,7 +71,7 @@ function OAuthBlock({ oauth, verb }: { oauth: OAuthAvailability; verb: string })
                 <span className="grayscale"><GoogleLogo /></span>
                 { verb } з Google
               </button>
-              <p className="mt-1.5 text-[12px] text-faint">Щоб увімкнути, додайте GOOGLE_CLIENT_ID і GOOGLE_CLIENT_SECRET у .env (запустіть setup-google.cmd).</p>
+              <p className="mt-1.5 text-[12px] text-faint">Щоб увімкнути, додайте GOOGLE_CLIENT_ID і GOOGLE_CLIENT_SECRET у .env.</p>
             </div>
           )
         }

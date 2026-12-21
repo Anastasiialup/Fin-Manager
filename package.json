@@ -3,8 +3,6 @@
   "version": "3.0.0",
   "private": true,
   "scripts": {
-    "postinstall": "node scripts/cleanup-legacy.mjs",
-    "predev": "node scripts/cleanup-legacy.mjs",
     "dev": "concurrently --names web,core,integr --prefix-colors cyan,green,magenta \"npm:dev:web\" \"npm:dev:core\" \"npm:dev:integrations\"",
     "dev:web": "next dev",
     "dev:core": "npm run dev -w @fin/core",
