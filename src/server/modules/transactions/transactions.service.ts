@@ -1,18 +1,22 @@
 import {
-  and, asc, desc, eq, gte, ilike, isNull, or, sql, type SQL,
+  and, asc, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL,
 } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../../../../database/drizzle';
 import { categories, financialRecords, users } from '../../../../database/schema';
 import { fromMinor, toMinor } from '../../../shared/money';
 import { currencySchema, isoDateSchema, positiveMoneySchema, recordTypeSchema } from '../../../shared/validation';
+import type { EventBus } from '../../events/event-bus';
 import { badRequest, notFound } from '../../http/errors';
+import type { AccountsService } from '../accounts/accounts.service';
 import type { CategoriesService } from '../categories/categories.service';
 import type { RatesService } from '../rates/rates.service';
 
 export const createTransactionSchema = z.object({
   amount: positiveMoneySchema,
-  currency: currencySchema,
+  accountId: z.number().int().positive({ message: 'Оберіть рахунок' }),
+  // валюта визначається рахунком; якщо передана, має з ним збігатися
+  currency: currencySchema.optional(),
   type: recordTypeSchema,
   occurredOn: isoDateSchema,
   categoryId: z.number().int().positive().nullable()
@@ -37,6 +41,7 @@ export const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).default('desc'),
   type: recordTypeSchema.optional(),
   categoryId: z.union([z.literal('none'), z.coerce.number().int().positive()]).optional(),
+  accountId: z.coerce.number().int().positive().optional(),
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
   q: z.string().trim().max(100).optional(),
@@ -59,6 +64,9 @@ export type TransactionDto = {
   categoryId: number | null;
   categoryName: string | null;
   categoryColor: string | null;
+  accountId: number;
+  accountName: string | null;
+  source: string;
   createdAt: string;
 };
 
@@ -84,6 +92,9 @@ const selection = {
   categoryId: financialRecords.categoryId,
   categoryName: categories.name,
   categoryColor: categories.color,
+  accountId: financialRecords.accountId,
+  accountName: sql<string | null>`(select a."name" from "Account" a where a."id" = ${financialRecords.accountId})`,
+  source: financialRecords.source,
   createdAt: financialRecords.createdAt,
 };
 
@@ -91,7 +102,21 @@ type Row = { [K in keyof typeof selection]: unknown } & { createdAt: Date };
 
 const toDto = (r: Row): TransactionDto => ({ ...(r as unknown as TransactionDto), createdAt: r.createdAt.toISOString() });
 
-export function createTransactionsService(db: Db, deps: { rates: RatesService; categories: CategoriesService }) {
+export type InternalRecord = {
+  accountId: number;
+  type: 'income' | 'expense';
+  amount: number; // мінорні одиниці, > 0
+  occurredOn: string;
+  categoryId: number | null;
+  description: string | null;
+  source: 'recurring' | 'monobank' | 'csv';
+  externalId: string;
+  recurringRuleId?: number;
+};
+
+export function createTransactionsService(db: Db, deps: {
+  rates: RatesService; categories: CategoriesService; accounts: AccountsService; events: EventBus;
+}) {
   async function baseCurrencyOf(userId: number): Promise<string> {
     const [u] = await db.select({ baseCurrency: users.baseCurrency }).from(users).where(eq(users.id, userId));
     if (!u) throw notFound('Користувача');
@@ -111,6 +136,7 @@ export function createTransactionsService(db: Db, deps: { rates: RatesService; c
   function buildFilters(userId: number, q: Partial<ListQuery>): SQL {
     const conditions: (SQL | undefined)[] = [eq(financialRecords.userId, userId)];
     if (q.type) conditions.push(eq(financialRecords.type, q.type));
+    if (q.accountId) conditions.push(eq(financialRecords.accountId, q.accountId));
     if (q.categoryId === 'none') conditions.push(isNull(financialRecords.categoryId));
     else if (q.categoryId) conditions.push(eq(financialRecords.categoryId, q.categoryId));
     if (q.from) conditions.push(gte(financialRecords.occurredOn, q.from));
@@ -172,14 +198,19 @@ export function createTransactionsService(db: Db, deps: { rates: RatesService; c
     },
 
     async create(userId: number, input: CreateTransactionInput): Promise<TransactionDto> {
+      const account = await deps.accounts.assertUsable(userId, input.accountId, input.type);
+      if (input.currency && input.currency !== account.currency) {
+        throw badRequest(`Валюта рахунку «${account.name}» — ${account.currency}`);
+      }
       await assertCategory(userId, input.categoryId, input.type);
       const base = await baseCurrencyOf(userId);
-      const converted = await deps.rates.convert(input.amount, input.currency, base);
+      const converted = await deps.rates.convert(input.amount, account.currency, base);
 
       const [row] = await db.insert(financialRecords).values({
         userId,
+        accountId: account.id,
         amount: fromMinor(input.amount),
-        currency: input.currency,
+        currency: account.currency,
         amountBase: fromMinor(converted.amount),
         rate: String(converted.rate),
         type: input.type,
@@ -187,9 +218,80 @@ export function createTransactionsService(db: Db, deps: { rates: RatesService; c
         categoryId: input.categoryId ?? null,
         description: input.description || null,
         attachment: input.attachment ?? null,
+        source: 'manual',
       }).returning({ id: financialRecords.id });
 
+      await deps.events.emit('transaction.created', {
+        userId,
+        recordId: row.id,
+        accountId: account.id,
+        type: input.type,
+        amount: input.amount,
+        currency: account.currency,
+        occurredOn: input.occurredOn,
+        source: 'manual',
+      });
       return getOwned(userId, row.id);
+    },
+
+    /**
+     * Пакетне створення операцій з імпорту та регулярних платежів.
+     * Повтор за externalId пропускається (ON CONFLICT DO NOTHING), тож операція ідемпотентна.
+     */
+    async createMany(userId: number, records: InternalRecord[]): Promise<{ created: number; skipped: number }> {
+      if (!records.length) return { created: 0, skipped: 0 };
+      const base = await baseCurrencyOf(userId);
+      const accountCache = new Map<number, Awaited<ReturnType<AccountsService['getOwned']>>>();
+      let created = 0;
+      for (const r of records) {
+        let account = accountCache.get(r.accountId);
+        if (!account) {
+          // eslint-disable-next-line no-await-in-loop
+          account = await deps.accounts.getOwned(userId, r.accountId);
+          accountCache.set(r.accountId, account);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const converted = await deps.rates.convert(r.amount, account.currency, base);
+        // eslint-disable-next-line no-await-in-loop
+        const inserted = await db.insert(financialRecords).values({
+          userId,
+          accountId: account.id,
+          amount: fromMinor(r.amount),
+          currency: account.currency,
+          amountBase: fromMinor(converted.amount),
+          rate: String(converted.rate),
+          type: r.type,
+          occurredOn: r.occurredOn,
+          categoryId: r.categoryId,
+          description: r.description,
+          source: r.source,
+          externalId: r.externalId,
+          recurringRuleId: r.recurringRuleId ?? null,
+        }).onConflictDoNothing().returning({ id: financialRecords.id });
+        if (inserted.length) {
+          created += 1;
+          // eslint-disable-next-line no-await-in-loop
+          await deps.events.emit('transaction.created', {
+            userId,
+            recordId: inserted[0].id,
+            accountId: account.id,
+            type: r.type,
+            amount: r.amount,
+            currency: account.currency,
+            occurredOn: r.occurredOn,
+            source: r.source,
+          });
+        }
+      }
+      return { created, skipped: records.length - created };
+    },
+
+    /** Які externalId уже є в БД (для позначки дублікатів у попередньому перегляді імпорту). */
+    async existingExternalIds(userId: number, ids: string[]): Promise<Set<string>> {
+      if (!ids.length) return new Set();
+      const rows = await db.select({ id: financialRecords.externalId }).from(financialRecords)
+        .where(and(eq(financialRecords.userId, userId), inArray(financialRecords.externalId, ids)));
+      return new Set(rows.map((r) => r.id!));
     },
 
     async update(userId: number, id: number, input: UpdateTransactionInput): Promise<TransactionDto> {
@@ -206,14 +308,22 @@ export function createTransactionsService(db: Db, deps: { rates: RatesService; c
         attachment: input.attachment === undefined ? current.attachment : input.attachment,
       };
 
+      const accountId = input.accountId ?? current.accountId;
+      const account = await deps.accounts.assertUsable(userId, accountId, type);
+      if (input.currency && input.currency !== account.currency) {
+        throw badRequest(`Валюта рахунку «${account.name}» — ${account.currency}`);
+      }
       const amountChanged = input.amount !== undefined && input.amount !== toMinor(current.amount);
-      const currencyChanged = input.currency !== undefined && input.currency !== current.currency;
+      const currencyChanged = account.currency !== current.currency;
+      patch.accountId = account.id;
       if (amountChanged || currencyChanged) {
         const amount = input.amount ?? toMinor(current.amount);
-        const currency = input.currency ?? current.currency;
-        const converted = await deps.rates.convert(amount, currency, await baseCurrencyOf(userId));
+        const converted = await deps.rates.convert(amount, account.currency, await baseCurrencyOf(userId));
         Object.assign(patch, {
-          amount: fromMinor(amount), currency, amountBase: fromMinor(converted.amount), rate: String(converted.rate),
+          amount: fromMinor(amount),
+          currency: account.currency,
+          amountBase: fromMinor(converted.amount),
+          rate: String(converted.rate),
         });
       }
 
@@ -244,10 +354,11 @@ export function createTransactionsService(db: Db, deps: { rates: RatesService; c
         const s = v === null || v === undefined ? '' : String(v);
         return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
-      const header = ['Дата', 'Тип', 'Категорія', 'Опис', 'Сума', 'Валюта', `Сума, ${base}`, 'Курс'];
+      const header = ['Дата', 'Тип', 'Рахунок', 'Категорія', 'Опис', 'Сума', 'Валюта', `Сума, ${base}`, 'Курс'];
       const lines = rows.map((r) => [
         r.occurredOn,
         r.type === 'income' ? 'Дохід' : 'Витрата',
+        r.accountName ?? '',
         r.categoryName ?? '',
         r.description ?? '',
         String(r.amount).replace('.', ','),

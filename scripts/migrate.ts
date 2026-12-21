@@ -18,15 +18,11 @@ async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL не задано у .env');
 
-  const { exec, close } = await createExecutor(url);
+  const exec = createExecutor(url);
   const apiKey = process.env.EXCHANGE_RATE_API_KEY;
   const rates = apiKey ? new RatesService(new ExchangeRateApiProvider(apiKey)) : undefined;
 
-  try {
-    await migrate(exec, { rates, log: console.log });
-  } finally {
-    await close();
-  }
+  await migrate(exec, { rates, log: console.log });
 }
 
 main().catch((err) => {

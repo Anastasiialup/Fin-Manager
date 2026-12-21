@@ -5,6 +5,7 @@ import { goalContributions, goals } from '../../../../database/schema';
 import { fromMinor, toMinor } from '../../../shared/money';
 import { currencySchema, isoDateSchema, moneySchema, positiveMoneySchema } from '../../../shared/validation';
 import { badRequest, notFound } from '../../http/errors';
+import type { AccountsService } from '../accounts/accounts.service';
 
 export const createGoalSchema = z.object({
   name: z.string().trim().min(1, 'Вкажіть назву').max(120),
@@ -14,6 +15,9 @@ export const createGoalSchema = z.object({
   currency: currencySchema,
   targetDate: isoDateSchema.nullable().optional(),
   photo: z.string().url().max(500).nullable()
+    .optional(),
+  // прив'язка до скарбнички: прогрес цілі = баланс скарбнички
+  jarAccountId: z.number().int().positive().nullable()
     .optional(),
 });
 
@@ -25,6 +29,8 @@ export const contributionSchema = z.object({
   amount: moneySchema.refine((m) => m !== 0, 'Сума не може бути нульовою'),
   note: z.string().trim().max(255).nullable()
     .optional(),
+  // для цілі зі скарбничкою: з якого рахунку поповнити (або куди повернути при знятті)
+  fromAccountId: z.number().int().positive().optional(),
 });
 
 export type GoalDto = {
@@ -40,11 +46,14 @@ export type GoalDto = {
   createdAt: string;
   saved: string;
   progress: number; // 0..1
+  jarAccountId: number | null;
+  jarName: string | null;
+  jarLocked: boolean;
 };
 
 export type ContributionDto = { id: number; amount: string; note: string | null; createdAt: string };
 
-export function createGoalsService(db: Db) {
+export function createGoalsService(db: Db, deps: { accounts: AccountsService }) {
   // сума внесків по кожній цілі (агрегований підзапит + LEFT JOIN)
   const sums = db.select({
     goalId: goalContributions.goalId,
@@ -55,15 +64,30 @@ export function createGoalsService(db: Db) {
     .from(goals)
     .leftJoin(sums, eq(sums.goalId, goals.id));
 
+  type Jar = Awaited<ReturnType<AccountsService['getOwned']>>;
+
+  async function jarsOf(userId: number): Promise<Map<number, Jar>> {
+    const list = await deps.accounts.list(userId, { includeArchived: true });
+    return new Map(list.filter((a) => a.type === 'jar').map((a) => [a.id, a]));
+  }
+
   async function getOwned(userId: number, id: number): Promise<GoalDto> {
     const [row] = await withSaved()
       .where(and(eq(goals.id, id), eq(goals.userId, userId))).limit(1);
     if (!row) throw notFound('Ціль');
-    return toDto(row.goal, row.saved);
+    return toDto(row.goal, row.saved, row.goal.jarAccountId ? await jarsOf(userId) : new Map());
   }
 
-  function toDto(g: typeof goals.$inferSelect, savedRaw: string): GoalDto {
-    const saved = toMinor(String(savedRaw));
+  async function assertJar(userId: number, jarAccountId: number | null | undefined) {
+    if (!jarAccountId) return null;
+    const jar = await deps.accounts.getOwned(userId, jarAccountId);
+    if (jar.type !== 'jar') throw badRequest('Ціль можна привʼязати лише до скарбнички');
+    return jar;
+  }
+
+  function toDto(g: typeof goals.$inferSelect, savedRaw: string, jars: Map<number, Jar>): GoalDto {
+    const jar = g.jarAccountId ? jars.get(g.jarAccountId) : undefined;
+    const saved = jar ? toMinor(jar.balance) : toMinor(String(savedRaw));
     const price = toMinor(String(g.price));
     return {
       id: g.id,
@@ -78,6 +102,9 @@ export function createGoalsService(db: Db) {
       createdAt: g.createdAt.toISOString(),
       saved: fromMinor(saved),
       progress: price > 0 ? Math.min(1, Math.max(0, saved / price)) : 0,
+      jarAccountId: jar ? jar.id : null,
+      jarName: jar?.name ?? null,
+      jarLocked: jar?.lockedNow ?? false,
     };
   }
 
@@ -88,16 +115,19 @@ export function createGoalsService(db: Db) {
       const rows = await withSaved()
         .where(eq(goals.userId, userId))
         .orderBy(asc(goals.status), asc(goals.targetDate), desc(goals.createdAt));
-      return rows.map((r) => toDto(r.goal, r.saved));
+      const jars = await jarsOf(userId);
+      return rows.map((r) => toDto(r.goal, r.saved, jars));
     },
 
     async create(userId: number, input: z.output<typeof createGoalSchema>): Promise<GoalDto> {
+      const jar = await assertJar(userId, input.jarAccountId);
       const [row] = await db.insert(goals).values({
         userId,
         name: input.name,
         description: input.description || null,
         price: fromMinor(input.price),
-        currency: input.currency,
+        currency: jar?.currency ?? input.currency,
+        jarAccountId: jar?.id ?? null,
         targetDate: input.targetDate ?? null,
         photo: input.photo ?? null,
         status: 'not_completed',
@@ -114,6 +144,11 @@ export function createGoalsService(db: Db) {
       if (input.currency !== undefined) patch.currency = input.currency;
       if (input.targetDate !== undefined) patch.targetDate = input.targetDate;
       if (input.photo !== undefined) patch.photo = input.photo;
+      if (input.jarAccountId !== undefined) {
+        const jar = await assertJar(userId, input.jarAccountId);
+        patch.jarAccountId = jar?.id ?? null;
+        if (jar) patch.currency = jar.currency;
+      }
       if (input.status !== undefined && input.status !== current.status) {
         patch.status = input.status;
         patch.achievedAt = input.status === 'achieved' ? new Date() : null;
@@ -147,12 +182,24 @@ export function createGoalsService(db: Db) {
       if (saved + input.amount < 0) {
         throw badRequest('Не можна зняти більше, ніж накопичено');
       }
-      await db.insert(goalContributions).values({
-        goalId, amount: fromMinor(input.amount), note: input.note || null,
-      });
-
-      const reached = saved + input.amount >= toMinor(goal.price);
-      if (reached !== (goal.status === 'achieved')) {
+      if (goal.jarAccountId) {
+        // ціль зі скарбничкою поповнюється переказом — гроші реально «переїжджають» у скарбничку
+        if (!input.fromAccountId) throw badRequest('Оберіть рахунок, з якого поповнити скарбничку');
+        const forward = input.amount > 0;
+        await deps.accounts.transfer(userId, {
+          fromAccountId: forward ? input.fromAccountId : goal.jarAccountId,
+          toAccountId: forward ? goal.jarAccountId : input.fromAccountId,
+          amount: Math.abs(input.amount),
+          note: input.note || `Ціль «${goal.name}»`,
+        }, { kind: 'goal' });
+      } else {
+        await db.insert(goalContributions).values({
+          goalId, amount: fromMinor(input.amount), note: input.note || null,
+        });
+      }
+      const after = await getOwned(userId, goalId);
+      const reached = toMinor(after.saved) >= toMinor(after.price);
+      if (reached !== (after.status === 'achieved')) {
         await db.update(goals).set({
           status: reached ? 'achieved' : 'not_completed',
           achievedAt: reached ? new Date() : null,

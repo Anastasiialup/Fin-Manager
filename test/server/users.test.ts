@@ -14,6 +14,16 @@ describe('користувачі', () => {
     expect(profile).not.toHaveProperty('password');
   });
 
+  it('рахує «з нами з» від першої операції для акаунтів, перенесених з v1', async () => {
+    const id = await app.services.users.register({ username: 'old_user', email: 'old@test.ua', password: 'qwerty123' });
+    await app.services.transactions.create(id, {
+      accountId: await app.accountOf(id), type: 'expense', amount: 1000, occurredOn: '2024-03-15',
+    } as never);
+    const profile = await app.services.users.getProfile(id);
+    expect(profile.memberSince).toBe('2024-03-15');
+    expect(profile.stats).toEqual({ records: 1, accounts: 2, goals: 0 });
+  });
+
   it('відхиляє повторний email (без урахування регістру) та зайняте імʼя', async () => {
     await expect(app.services.users.register({ username: 'x', email: 'OLENA@test.ua', password: 'qwerty123' }))
       .rejects.toMatchObject({ status: 409 });
@@ -54,7 +64,9 @@ describe('користувачі', () => {
 
   it('видаляє акаунт разом з усіма даними', async () => {
     const id = await app.services.users.register({ username: 'temp', email: 'temp@test.ua', password: 'qwerty123' });
-    await app.services.transactions.create(id, { amount: 100, currency: 'UAH', type: 'expense', occurredOn: '2026-12-01' } as never);
+    await app.services.transactions.create(id, {
+      amount: 100, accountId: await app.accountOf(id), type: 'expense', occurredOn: '2026-12-01',
+    } as never);
     await app.services.goals.create(id, { name: 'g', price: 100, currency: 'UAH' });
     await app.services.users.deleteAccount(id);
     const { rows } = await app.pg.query<{ n: number }>(
