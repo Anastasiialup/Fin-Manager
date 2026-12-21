@@ -64,7 +64,8 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
             <div className="flex flex-col gap-0.5">
               {
                 group.items.map(({ href, label, icon: Icon }) => {
-                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  // /dashboard/fin - окрема сторінка «Про Фін», тож «Огляд» підсвічується лише на самому /dashboard
+                  const active = pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
                   return (
                     <Link
                       key={ href }
@@ -124,7 +125,7 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
     <>
       { /* мобільна верхня панель */ }
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-3 backdrop-blur lg:hidden">
-        <Link href="/dashboard"><Logo /></Link>
+        <Link href="/dashboard/fin" aria-label="Про Фін"><Logo /></Link>
         <button
           type="button"
           onClick={ () => setOpen(true) }
@@ -157,7 +158,7 @@ export function Sidebar({ user, signOutAction }: SidebarProps) {
         }
       >
         <div className="flex items-center justify-between px-2">
-          <Link href="/dashboard" className="text-white"><Logo inverted /></Link>
+          <Link href="/dashboard/fin" className="text-white" aria-label="Про Фін"><Logo inverted /></Link>
           <button type="button" onClick={ () => setOpen(false) } aria-label="Закрити меню" className="rounded-md p-1 text-white/70 hover:text-white lg:hidden">
             <X size={ 20 } />
           </button>
