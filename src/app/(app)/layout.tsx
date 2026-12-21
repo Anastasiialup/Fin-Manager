@@ -1,0 +1,33 @@
+import { redirect } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { Sidebar } from 'components/layout/Sidebar';
+import { auth, signOut } from 'lib/auth';
+import { getServices } from 'server/container';
+
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  const session = await auth();
+  const userId = Number(session?.user?.id);
+  if (!userId) redirect('/login');
+
+  // сесія є, а користувача вже немає (акаунт видалено) — очищаємо cookie, інакше middleware зациклить редиректи
+  const profile = await getServices().users.getProfile(userId).catch(() => null);
+  if (!profile) redirect('/api/session/reset');
+
+  async function signOutAction() {
+    'use server';
+
+    await signOut({ redirectTo: '/login' });
+  }
+
+  return (
+    <div className="min-h-dvh">
+      <Sidebar
+        user={ { username: profile.username, email: profile.email, image: profile.profileImage } }
+        signOutAction={ signOutAction }
+      />
+      <main className="lg:pl-[248px]">
+        <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">{ children }</div>
+      </main>
+    </div>
+  );
+}
