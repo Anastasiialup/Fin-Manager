@@ -58,23 +58,35 @@ export class ExchangeRateApiProvider implements RatesProvider {
   }
 }
 
-export class RatesService {
+/*
+ * Патерн «Замісник» (Proxy): кешуючий провайдер з тим самим інтерфейсом, що й справжній.
+ * RatesService не знає, чи курси прийшли з мережі, чи з кешу, а безкоштовний ліміт
+ * exchangerate-api (1500 запитів на місяць) не вичерпується за день.
+ */
+export class CachedRatesProvider implements RatesProvider {
   private readonly cache = new Map<string, { value: RatesTable; expiresAt: number }>();
 
   constructor(
-    private readonly provider: RatesProvider,
+    private readonly inner: RatesProvider,
     private readonly ttlMs = 1000 * 60 * 60 * 6,
     private readonly now: () => number = Date.now,
   ) {}
 
-  async getRates(base: string): Promise<RatesTable> {
+  async fetchRates(base: string): Promise<RatesTable> {
     const key = base.toUpperCase();
     const hit = this.cache.get(key);
     if (hit && hit.expiresAt > this.now()) return hit.value;
-
-    const value = await this.provider.fetchRates(key);
+    const value = await this.inner.fetchRates(key);
     this.cache.set(key, { value, expiresAt: this.now() + this.ttlMs });
     return value;
+  }
+}
+
+export class RatesService {
+  constructor(private readonly provider: RatesProvider) {}
+
+  getRates(base: string): Promise<RatesTable> {
+    return this.provider.fetchRates(base.toUpperCase());
   }
 
   async getRate(from: string, to: string): Promise<number> {

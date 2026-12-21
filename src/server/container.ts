@@ -1,7 +1,8 @@
 import 'server-only';
 import { getDb } from '../../database/drizzle';
 import { AppError } from './http/errors';
-import { ExchangeRateApiProvider, RatesService, type RatesProvider } from './modules/rates/rates.service';
+import { MonobankClient } from './modules/import/sources/monobank';
+import { CachedRatesProvider, ExchangeRateApiProvider, RatesService, type RatesProvider } from './modules/rates/rates.service';
 import { ImageKitStorage } from './modules/uploads/uploads.service';
 import { buildServices, type Services } from './services';
 
@@ -26,7 +27,8 @@ let services: Services | null = null;
 export function getServices(): Services {
   if (!services) {
     services = buildServices(getDb(), {
-      rates: new RatesService(new EnvRatesProvider()),
+      rates: new RatesService(new CachedRatesProvider(new EnvRatesProvider())),
+      monobank: new MonobankClient(),
       storage: new ImageKitStorage(() => ({
         publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
         privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
