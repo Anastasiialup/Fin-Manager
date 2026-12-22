@@ -1,6 +1,6 @@
 import { cn } from 'lib/cn';
 
-export function Logo({ className, inverted }: { className?: string; inverted?: boolean }) {
+export function Logo({ className, inverted, textClassName }: { className?: string; inverted?: boolean; textClassName?: string }) {
   return (
     <span className={ cn('inline-flex items-center gap-2.5', className) }>
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
@@ -15,7 +15,7 @@ export function Logo({ className, inverted }: { className?: string; inverted?: b
         />
         <circle cx="21" cy="20.5" r="2.2" fill={ inverted ? '#b07a1e' : '#e0b25c' } />
       </svg>
-      <span className="font-display text-[19px] font-semibold tracking-tight">Фін</span>
+      <span className={ cn('font-display text-[19px] font-semibold tracking-tight', textClassName) }>Фін</span>
     </span>
   );
 }

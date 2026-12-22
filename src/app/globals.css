@@ -342,6 +342,14 @@ html {
 ::-webkit-scrollbar-thumb:hover { background-color: rgb(29 71 52 / 0.55); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
+/*
+ * Розміри меню залежать від висоти вікна: на високому екрані пункти більші й займають вільне місце,
+ * на низькому стискаються, щоб увесь список уміщався без прокручування.
+ */
+.sidebar-nav { gap: clamp(6px, 1.7vh, 22px); }
+.sidebar-group { margin-bottom: clamp(1px, 0.4vh, 4px); font-size: clamp(10.5px, 1.65vh, 12px); }
+.sidebar-item { padding-block: clamp(3px, 0.95vh, 12px); font-size: clamp(13.5px, 2.15vh, 16px); line-height: 1.4; }
+
 /* У зеленій бічній панелі смуга майже непомітна й проявляється, лише коли наводите мишку */
 .sidebar-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .sidebar-scroll:hover { scrollbar-color: rgb(255 255 255 / 0.22) transparent; }

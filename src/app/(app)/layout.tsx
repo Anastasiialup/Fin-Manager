@@ -1,9 +1,11 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { Sidebar } from 'components/layout/Sidebar';
+import { AppShell } from 'components/layout/AppShell';
 import type { ProfileDto } from 'features/types';
 import { auth, signOut } from 'lib/auth';
 import { core } from 'lib/services';
+import { SIDEBAR_COOKIE } from 'lib/sidebar';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await auth();
@@ -27,14 +29,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-dvh">
-      <Sidebar
-        user={ { username: profile.username, email: profile.email, image: profile.profileImage } }
-        signOutAction={ signOutAction }
-      />
-      <main className="lg:pl-[248px]">
-        <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">{ children }</div>
-      </main>
-    </div>
+    <AppShell
+      user={ { username: profile.username, email: profile.email, image: profile.profileImage } }
+      signOutAction={ signOutAction }
+      initialCollapsed={ (await cookies()).get(SIDEBAR_COOKIE)?.value === '1' }
+    >
+      { children }
+    </AppShell>
   );
 }
