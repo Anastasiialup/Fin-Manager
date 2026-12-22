@@ -23,7 +23,7 @@ function Delta({ value, invert }: { value: number | null; invert?: boolean }) {
   const good = invert ? value <= 0 : value >= 0;
   const Icon = value >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={ cn('inline-flex items-center gap-0.5 text-[12px] font-medium', good ? 'text-[#a9dcbd]' : 'text-[#f2c7c9]') }>
+    <span className={ cn('inline-flex items-center gap-0.5 text-[12px] font-medium', good ? 'text-[#a9dcbd]' : 'text-[#f0cd84]') }>
       <Icon size={ 14 } aria-hidden />
       { Math.abs(value).toString().replace('.', ',') }%
       <span className="sr-only">{ value >= 0 ? 'більше' : 'менше' }, ніж минулого місяця</span>
@@ -78,7 +78,7 @@ export default async function DashboardPage() {
         ) : (
           <div className="flex flex-col gap-5">
             { /* головний блок: результат місяця і лінійка витрат */ }
-            <section className="grid gap-6 overflow-hidden rounded-[var(--radius-panel)] bg-forest p-6 text-white lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:p-7">
+            <section className="grid gap-6 overflow-hidden rounded-[var(--radius-panel)] forest-surface p-6 text-white lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:p-7">
               <div className="flex flex-col justify-between gap-5">
                 <div>
                   <p className="text-[13px] text-white/65">Залишається цього місяця</p>
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
                 <CashflowChart data={ d.series } currency={ cur } />
                 <div className="mt-2 flex gap-5 text-[12px] text-muted">
                   <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-income" /> Доходи</span>
-                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c98a8d]" /> Витрати</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c98f2b]" /> Витрати</span>
                   <span className="flex items-center gap-1.5"><span className="h-px w-4 border-t border-dashed border-ink" /> Різниця</span>
                 </div>
               </Panel>
@@ -159,8 +159,8 @@ export default async function DashboardPage() {
                 <ForecastChart data={ d.cashflow } currency={ cur } />
                 <div className="mt-2 flex flex-wrap gap-5 text-[12px] text-muted">
                   <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-income/55" /> Очікувані доходи</span>
-                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-expense/70" /> Очікувані витрати</span>
-                  <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-ochre" /> Баланс</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c98f2b]/70" /> Очікувані витрати</span>
+                  <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-ink" /> Баланс</span>
                 </div>
                 <p className="mt-2 text-[13px] text-muted">
                   За такого темпу через { d.cashflow.length } міс. на рахунках буде близько{ ' ' }

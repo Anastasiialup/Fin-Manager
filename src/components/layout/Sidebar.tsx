@@ -79,7 +79,7 @@ export function Sidebar({ user, signOutAction, collapsed, onToggle }: SidebarPro
                         cn(
                           'sidebar-item flex items-center gap-3 rounded-lg px-3 transition-colors',
                           collapsed && 'lg:justify-center lg:px-0',
-                          active ? 'bg-white/12 font-medium text-white' : 'text-white/70 hover:bg-white/6 hover:text-white',
+                          active ? 'sidebar-item-active font-medium text-white' : 'text-white/70 hover:bg-white/6 hover:text-white',
                         )
                       }
                     >
@@ -158,7 +158,7 @@ export function Sidebar({ user, signOutAction, collapsed, onToggle }: SidebarPro
       <aside
         className={
           cn(
-            'fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col gap-4 overflow-hidden bg-forest px-4 py-4 text-white',
+            'fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col gap-4 overflow-hidden sidebar-surface px-4 py-4 text-white',
             'transition-[transform,width] duration-200 lg:translate-x-0',
             collapsed && 'lg:w-[72px] lg:px-3',
             open ? 'translate-x-0' : '-translate-x-full',

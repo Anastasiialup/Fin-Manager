@@ -46,7 +46,7 @@ export function MonthRuler({
         </div>
         <div>
           <dt className="text-white/60">Прогноз на кінець місяця</dt>
-          <dd className={ `num font-medium ${over ? 'text-[#f2c7c9]' : 'text-white'}` }>{ money(projected) }</dd>
+          <dd className={ `num font-medium ${over ? 'text-[#f0cd84]' : 'text-white'}` }>{ money(projected) }</dd>
         </div>
         <div>
           <dt className="text-white/60">Минуло днів</dt>
