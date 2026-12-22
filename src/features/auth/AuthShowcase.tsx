@@ -75,7 +75,7 @@ export function AuthShowcase() {
           </div>
 
           { /* сповіщення */ }
-          <ul className="absolute -top-6 -right-8 flex w-[230px] flex-col gap-2">
+          <ul className="absolute -right-8 bottom-[calc(100%-1.25rem)] flex w-[230px] flex-col gap-2">
             {
               TOASTS.map((t, i) => (
                 <li

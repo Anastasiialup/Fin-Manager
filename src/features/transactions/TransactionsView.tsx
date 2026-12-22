@@ -271,9 +271,9 @@ export function TransactionsView() {
               <dt className="text-[12px] text-income">Доходи</dt>
               <dd className="num font-medium text-income">{ formatMoney(income, base) }</dd>
             </div>
-            <div className="rounded-lg bg-expense-soft px-4 py-2.5">
-              <dt className="text-[12px] text-expense">Витрати</dt>
-              <dd className="num font-medium text-expense">{ formatMoney(expense, base) }</dd>
+            <div className="rounded-lg bg-ochre-soft px-4 py-2.5">
+              <dt className="text-[12px] text-ochre">Витрати</dt>
+              <dd className="num font-medium text-ochre">{ formatMoney(expense, base) }</dd>
             </div>
             <div className="col-span-2 rounded-lg bg-surface px-4 py-2.5 ring-1 ring-line sm:col-span-1">
               <dt className="text-[12px] text-muted">Різниця</dt>
